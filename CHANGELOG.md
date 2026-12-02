@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Run a shorter smoke check after ordinary merges while keeping full validation
+  for release candidates.
+- Stage Release Please releases after either a squash merge or a rebase merge.
+
 ## [1.3.0](https://github.com/nico97118/ReSprint/compare/v1.3.0-beta.1...v1.3.0) (2026-12-02)
 
 
