@@ -109,12 +109,14 @@ GitHub release was the historical prerelease `1.2.0b2`.
 
 1. Review the version, changelog, manifest and lockfile, then squash the
    release PR after its required checks succeed. Keep the generated PR title
-   and body so Release Please can recognize it. Record the squash commit SHA.
-2. Wait for ordinary **CI** on the push to the target branch. Dispatch
-   **Stage a GitHub Release** on that branch with the exact squash SHA. The
-   workflow verifies the branch's successful push CI for that SHA and asks
-   Release Please to identify the merged release PR, tag and notes. It requires
-   exactly one pending candidate with that SHA and version.
+   and body so Release Please can recognize it.
+2. After a successful push CI run, **Queue release staging** checks for a
+   pending Release Please PR merged at that exact SHA. It dispatches
+   **Stage a GitHub Release** on the branch that passed CI. Ordinary pushes
+   and PR CI runs do not stage a release. The staging workflow checks push
+   CI again and requires one matching Release Please candidate. For recovery
+   or a release merged before automatic staging was enabled, dispatch
+   **Stage a GitHub Release** manually with the full merge SHA.
 3. The workflow builds a wheel and sdist with `uv build --no-sources`, generates
    SHA-256 checksums, and qualifies those same files on Linux and macOS ARM64.
    The same workflow has advisory smoke jobs for macOS Intel and Windows x64.
