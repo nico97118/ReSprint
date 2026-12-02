@@ -91,9 +91,9 @@ remain stable on GitHub.
    use a repository-scoped GitHub App installation token for the Release
    Please step and keep its write access limited to contents and pull
    requests/labels. This integration is optional and currently unconfigured.
-4. Create the `github-release` environment with required reviewers and
-   restrict deployment branches to `dev` and the migrated `release/*`
-   branches. Give the workflow identity permission to create new release tags
+4. Restrict the `github-release` environment to `dev` and migrated
+   `release/*` branches. Remove its required-reviewer rule to let successful
+   qualification create the draft automatically. Give the workflow identity permission to create new release tags
    if tag rules require it. Keep protection against changing or deleting
    existing release tags. The workflow fails if rules deny creation.
 5. Enable preparation with the repository Actions variable
@@ -123,8 +123,8 @@ remain stable on GitHub.
 4. After qualification, the staging workflow signs `release-manifest.json`
    with GitHub artifact attestations. The manifest binds the version, tag,
    candidate commit, workflow identity and both artifact digests.
-5. Approve the `github-release` environment after the checks pass. The final job
-   creates a tag pointing at the qualified SHA, then a GitHub draft using the
+5. After qualification, the final job creates a tag pointing at the
+   qualified SHA, then a GitHub draft using the
    native Release Please candidate and notes. It attaches the two distributions,
    checksums and signed manifest. Inspect the draft before publishing it in
    GitHub. Complete the draft before starting another release on that branch.
@@ -202,21 +202,23 @@ artifacts. Keep existing tags and release assets intact.
    pending-publisher setup.
 2. On GitHub, protect `dev`, the release branches, release tags and the release
    workflow files. Keep the default Actions token read-only. Configure
-   `github-release` and `pypi` as protected environments with the intended
-   reviewers and deployment branches. Limit `pypi` to `dev`. Enable self-review
-   prevention where a second reviewer is available.
+   `pypi` to allow deployments from `dev` only. Remove its required-reviewer
+   rule when adopting automatic promotion. Publishing the stable GitHub
+   release is the approval to send its qualified artifacts to PyPI.
 3. In PyPI, configure a Trusted Publisher for project `resprint`, owner
    `nico97118`, repository `ReSprint`, workflow `publish-pypi.yml` and
    environment `pypi`. Choose a pending publisher for an eligible new project.
    Trusted Publishing exchanges OIDC identity for a short-lived upload token.
-4. Once ready, set `PYPI_PUBLISH_ENABLED=true`. From `dev`, dispatch
-   **Publish to PyPI**, select `pypi` and enter a published stable GitHub tag
-   such as `v1.3.0`. Approve the `pypi` environment after inspecting the
-   preparation job. The read-only job verifies the exact tag target, both
-   package metadata versions and hashes, and the staging workflow attestation.
-   The protected upload job receives only the selected wheel and sdist files.
-   It publishes the same bytes via OIDC and emits PyPI publish attestations.
-5. For a partial upload, dispatch again with the same tag and index. Existing
+4. Once ready, set `PYPI_PUBLISH_ENABLED=true`. The **Queue PyPI publication**
+   workflow must be present at the release tag. When a maintainer publishes a
+   stable GitHub release, the workflow dispatches **Publish to PyPI** on
+   `dev` with that tag. It accepts tags staged from `dev` or their matching
+   `release/X.Y` branch. Drafts and prereleases do not queue production uploads.
+   The read-only job verifies the exact tag target, both package metadata
+   versions and hashes, and the staging workflow attestation. The upload job
+   publishes the selected files via OIDC and emits PyPI publish attestations.
+5. If the event was missed or an upload was partial, dispatch **Publish to PyPI**
+   from `dev` with the published tag and index `pypi`. Existing
    files must match the signed SHA-256 digests. Both matching files produce a
    no-op. A duplicate filename, extra distribution or digest conflict stops
    promotion for investigation.
@@ -241,7 +243,8 @@ Trusted Publisher on TestPyPI with environment `testpypi`, create that
 protected GitHub environment restricted to `dev`, and enable
 `TEST_PYPI_PUBLISH_ENABLED` only for the rehearsal. Use the same dispatch with
 `index=testpypi` and the same published stable tag. Production and TestPyPI
-have separate gates and duplicate-file checks.
+have separate gates and duplicate-file checks. The release event only queues
+production promotion.
 
 Download only the exact candidate from TestPyPI. Check its SHA-256 against the
 signed GitHub Release manifest. Then install that local wheel using production

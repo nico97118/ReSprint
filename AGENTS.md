@@ -61,6 +61,6 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md) for setup and repository conventio
   merging the release PR, successful push CI queues staging on the exact
   squash SHA. Run **Stage a GitHub Release** with that SHA for manual recovery
   when authorized.
-  The workflow qualifies the wheel and sdist and requires environment
-  approval before creating a tag and draft. Publication is a separate
-  manual step in GitHub.
+  The workflow qualifies the wheel and sdist before creating a tag and draft.
+  A maintainer publishes the GitHub release. When enabled, publishing a stable
+  release queues PyPI promotion of those same qualified files.
