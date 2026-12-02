@@ -1,5 +1,7 @@
 import json
+import re
 from datetime import UTC, date, datetime
+from html import unescape
 
 from resprint.exporters.json import render_json
 from resprint.exporters.markdown import render_markdown
@@ -188,6 +190,56 @@ def test_render_markdown_includes_out_of_sprint_when_it_is_the_only_section() ->
     assert "Aucune issue à signaler" not in report
     assert "## Hors sprint" in report
     assert "[ABC-3](https://jira.example.test/browse/ABC-3)" in report
+
+
+def test_report_charts_consumed_time_by_jira_priority() -> None:
+    def ticket(key: str, priority: str | None, seconds: int) -> IssueReviewItem:
+        return IssueReviewItem(
+            issue=Issue(
+                id=key,
+                key=key,
+                summary=key,
+                status="Done",
+                status_category="done",
+                assignee=None,
+                priority=priority,
+            ),
+            tempo_seconds=seconds,
+            total_seconds=seconds + 28800,
+            worklog_count=int(seconds > 0),
+        )
+
+    review = SprintReview(
+        completed=(ticket("ABC-1", "Urgent <client>", 28800),),
+        unfinished_with_time=(ticket("ABC-2", "Urgent <client>", 14400),),
+        not_started=(ticket("ABC-3", "Low", 0),),
+        out_of_sprint=(
+            ticket("ABC-4", "Urgent <client>", 7200),
+            ticket("ABC-5", None, 60),
+        ),
+    )
+    html = render_html(
+        review,
+        Sprint(1, "Sprint 1", date(2026, 5, 1), date(2026, 5, 15)),
+        "https://jira.example.test",
+        hours_per_day=8,
+    )
+
+    assert "Temps consommé par priorité" in html
+    chart = re.search(
+        r'<canvas id="consumed-time-by-priority-chart"[^>]+'
+        r"""data-chart-config='([^']+)'""",
+        html,
+    )
+    assert chart is not None
+    config = json.loads(unescape(chart.group(1)))
+    assert config["data"]["labels"] == ["Urgent <client>", "Sans priorité"]
+    assert [dataset["data"] for dataset in config["data"]["datasets"]] == [
+        [1.5, 0],
+        [0.25, 60 / 28800],
+    ]
+    assert config["options"]["indexAxis"] == "y"
+    assert config["options"]["scales"]["x"]["stacked"]
 
 
 def test_render_html_contains_static_sections_and_escaped_issue_data() -> None:

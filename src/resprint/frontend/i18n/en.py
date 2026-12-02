@@ -115,6 +115,10 @@ TRANSLATIONS = {
     "report.ticket_distribution": "Issue distribution",
     "report.ticket_progress_aria": "{count} issues distributed by progress",
     "report.issue_type_consumed_time": "Sprint vs out-of-sprint by type",
+    "report.priority_consumed_time": "Consumed time by priority",
+    "report.priority_consumed_time_label": (
+        "Sprint and out-of-sprint time consumed by Jira priority"
+    ),
     "report.sprint_consumed_time": "Sprint time spent",
     "report.out_of_sprint_consumed_time": "Out-of-sprint time spent",
     "report.estimate_projection_by_type": "Projection vs original estimate by type",
@@ -158,6 +162,7 @@ TRANSLATIONS = {
     "report.unknown_author": "Unknown author",
     "report.empty_comment": "(empty comment)",
     "report.unknown_field": "unknown field",
+    "report.no_priority": "No priority",
     "report.no_issue_type": "No type",
     "table.sprint": "Sprint",
     "table.start_date": "Start date",
