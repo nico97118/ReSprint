@@ -147,8 +147,8 @@ See [Docker deployment](docs/deployment.md) for normal application hosting.
 ## Continuous integration
 
 [.github/workflows/ci.yml](.github/workflows/ci.yml) runs on pushes and pull
-requests targeting `dev`, and on manual dispatch. Dependencies are installed
-from `uv.lock` and `package-lock.json`.
+requests targeting `dev` or `release/**`, and on manual dispatch. Dependencies
+are installed from `uv.lock` and `package-lock.json`.
 
 | Job | Environment | Checks and artifacts |
 | --- | --- | --- |
