@@ -19,7 +19,7 @@ npm ci
 Python 3.11 or later is supported; the default interpreter is 3.13. CI uses
 Node.js 22. Node.js is also needed by Python tests that execute the frontend
 duration formatter. Browser tests additionally require Playwright browsers;
-Docker smoke tests require Docker, Bash and host `python3`.
+Docker smoke tests require Docker, Bash, host `python3` and OpenSSL.
 
 ## Test suites
 
@@ -122,6 +122,43 @@ JavaScript exceptions and failed asset responses. Mobile emulation verifies
 behavior at a small viewport; it does not establish physical-device coverage
 or pixel-level visual accuracy.
 
+## Qualify built Python distributions
+
+The shared [qualification workflow](.github/workflows/qualify-distributions.yml)
+builds one candidate wheel and sdist and verifies their SHA-256 digests on each
+runner before installation. It runs outside the checkout with an isolated home
+and PATH, using fictitious data from the installed fixture servers. It checks
+metadata, resources and demo on all runners. The full uv tool journey runs on
+Linux x86-64 and macOS ARM64 with Python 3.13. The Windows job tests installation
+and HTTP serving. It uses process termination for cleanup. POSIX jobs also assert
+the application exit code on SIGTERM.
+
+To reproduce the full journey locally, use uv and a Python environment with
+pip installed. Keep port 5000 available for the post-upgrade bare command.
+Use an absolute path for `repo` and run the first commands from its checkout:
+
+```bash
+repo="$PWD"
+scratch=$(mktemp -d)
+mkdir "$scratch/source" "$scratch/previous"
+git archive HEAD | tar -xf - -C "$scratch/source"
+git archive HEAD | tar -xf - -C "$scratch/previous"
+uv build --no-sources --out-dir "$scratch/dist" "$scratch/source"
+uv version 0.0.0 --frozen --project "$scratch/previous"
+uv build --wheel --no-sources --out-dir "$scratch/upgrade" "$scratch/previous"
+uv venv --seed --python 3.13 "$scratch/qualifier"
+"$scratch/qualifier/bin/python" "$repo/scripts/qualify-distributions.py" \
+  "$scratch/dist" "$scratch/source" --upgrade-from "$scratch/upgrade/"*.whl
+```
+
+The version `0.0.0` is a synthetic upgrade fixture built from a separate
+source snapshot. It proves installation changes, successful report generation
+after upgrade and reinstall, and preservation of profiles, secrets,
+certificates and exports. It does not represent migration from an older
+product configuration format. The tool commands resolve from an isolated
+wheelhouse. Public dependencies are fetched from PyPI, while the two ReSprint
+wheels come from the build. Neither PyPI nor TestPyPI receives an upload.
+
 ## Docker smoke tests
 
 ```bash
@@ -129,7 +166,7 @@ docker build -t resprint:local .
 bash scripts/docker-smoke.sh resprint:local
 ```
 
-The smoke script creates a temporary configuration and a dedicated Docker
+The smoke script creates a temporary configuration, an ephemeral test CA and a dedicated Docker
 network. It starts Jira/Tempo and Phorge fixture containers from the same image,
 then starts the application with fictional tokens and a read-only configuration
 mount. Upstream fixtures listen on port 8000 inside their containers; the web
@@ -156,6 +193,7 @@ are installed from `uv.lock` and `package-lock.json`.
 | Python | Ubuntu, Python 3.11/3.13/3.14, Node.js 22 | Full suite and coverage gate; coverage XML/HTML and JUnit reports. |
 | Browser | Ubuntu, default Python, Node.js 22, Chromium/Firefox | Playwright scenarios; HTML report and failure traces/screenshots. |
 | Docker | Ubuntu and Docker | Image build and smoke script against local fixtures. |
+| Distribution qualification | Linux x86-64, macOS ARM64; advisory jobs on macOS Intel and Windows x64 | Shared by release staging and CI dispatch. Also runs for review of the distribution stack. |
 
 Python, browser and Docker jobs have ten-minute timeouts. Python and browser
 artifacts are retained for 14 days, including on failure when produced. Newer

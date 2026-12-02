@@ -116,7 +116,9 @@ GitHub release was the historical prerelease `1.2.0b2`.
    Release Please to identify the merged release PR, tag and notes. It requires
    exactly one pending candidate with that SHA and version.
 3. The workflow builds a wheel and sdist with `uv build --no-sources`, generates
-   SHA-256 checksums, and qualifies those same files on Python 3.11–3.14.
+   SHA-256 checksums, and qualifies those same files on Linux and macOS ARM64.
+   The same workflow has advisory smoke jobs for macOS Intel and Windows x64.
+   See the [qualification matrix](../TESTING.md#qualify-built-python-distributions).
    Qualification inspects the archives and installs each independently
    outside the checkout. It exercises `resprint --demo`, the sample report
    and a packaged frontend asset.
@@ -207,6 +209,12 @@ and ownership when the maintainer configures the pending publisher.
    `uvx resprint --demo` can use PyPI.
 
 ## Qualification
+
+The read-only [distribution qualification workflow](../.github/workflows/qualify-distributions.yml)
+is shared between release staging and the on-demand CI qualification. It tests
+the candidate files and a separate synthetic `0.0.0` upgrade fixture. Only the
+qualified candidate distributions are attached to a draft release.
+
 
 The local Release Please simulation uses the engine embedded in action
 v5.0.0. Run it from the checkout with:
