@@ -1,0 +1,58 @@
+name: Queue release staging
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [dev, 'release/**']
+
+permissions: {}
+
+jobs:
+  candidate:
+    if: >-
+      vars.RELEASE_PLEASE_ENABLED == 'true' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      eligible: ${{ steps.candidate.outputs.eligible }}
+    steps:
+      - name: Find a pending Release Please PR merged at the CI commit
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          eligible=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" |
+            jq -r --arg sha "$SHA" --arg branch "$BRANCH" --arg repo "$GITHUB_REPOSITORY" '
+              flatten | any(
+                .merged_at != null and .merge_commit_sha == $sha and
+                .base.ref == $branch and .base.repo.full_name == $repo and
+                .head.ref == ("release-please--branches--" + $branch) and
+                .head.repo.full_name == $repo and
+                (.labels | any(.name == "autorelease: pending"))
+              )')
+          printf 'eligible=%s\n' "$eligible" >> "$GITHUB_OUTPUT"
+
+  dispatch:
+    needs: candidate
+    if: needs.candidate.outputs.eligible == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Stage on the branch that passed CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          gh workflow run stage-release.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH" -f sha="$SHA"
