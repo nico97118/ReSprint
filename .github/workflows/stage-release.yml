@@ -104,7 +104,9 @@ jobs:
           enable-cache: false
       - run: |
           export SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)
-          uv build --no-sources --out-dir dist
+          source_dir=$(mktemp -d)
+          git archive HEAD | tar -xf - -C "$source_dir"
+          uv build --no-sources --out-dir "$PWD/dist" "$source_dir"
           (cd dist && sha256sum -- *.whl *.tar.gz > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
@@ -127,8 +129,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
+          ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:
@@ -142,12 +143,9 @@ jobs:
           name: distributions
           path: dist
       - name: Qualify distributions against the release source
-        env:
-          RELEASE_SHA: ${{ needs.plan.outputs.sha }}
         run: |
           source_dir=$(mktemp -d)
-          git archive "$RELEASE_SHA" pyproject.toml src/resprint/frontend/templates \
-            src/resprint/frontend/static | tar -xf - -C "$source_dir"
+          git archive HEAD | tar -xf - -C "$source_dir"
           (cd dist && sha256sum --check SHA256SUMS)
           python scripts/qualify-distributions.py dist "$source_dir"
 
