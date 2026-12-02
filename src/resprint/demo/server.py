@@ -3,10 +3,11 @@
 import argparse
 from collections.abc import Iterator
 from contextlib import contextmanager
+from socketserver import TCPServer
 from threading import Thread
 
 from flask import Flask
-from werkzeug.serving import WSGIRequestHandler, make_server
+from werkzeug.serving import ThreadedWSGIServer, WSGIRequestHandler
 
 from resprint.logging import get_logger
 
@@ -20,12 +21,23 @@ class QuietHandler(WSGIRequestHandler):
         pass
 
 
+class LoopbackServer(ThreadedWSGIServer):
+    def server_bind(self) -> None:
+        # HTTPServer.server_bind performs a hostname lookup even for loopback.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
+def make_loopback_server(
+    app: Flask, port: int, handler: type[WSGIRequestHandler] | None = None
+) -> LoopbackServer:
+    return LoopbackServer("127.0.0.1", port, app, handler)
+
+
 @contextmanager
 def serve_fixture(app: Flask) -> Iterator[str]:
     """Serve a fixture on a free loopback port and release it on every exit."""
-    server = make_server(
-        "127.0.0.1", 0, app, threaded=True, request_handler=QuietHandler
-    )
+    server = make_loopback_server(app, 0, QuietHandler)
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
     logger.debug("Fixture server ready port=%s", server.server_port)
@@ -45,4 +57,8 @@ def run_fixture(app: Flask) -> None:
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
     logger.info("Starting standalone fixture port=%s", args.port)
-    app.run(host=args.host, port=args.port, debug=False, use_reloader=False)
+    if args.host == "127.0.0.1":
+        with make_loopback_server(app, args.port) as server:
+            server.serve_forever()
+    else:
+        app.run(host=args.host, port=args.port, debug=False, use_reloader=False)

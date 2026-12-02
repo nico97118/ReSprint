@@ -308,10 +308,21 @@ def test_demo_lifecycle_logs_readiness_and_graceful_shutdown(
     server.serve_forever.side_effect = reason
     monkeypatch.setattr("resprint.demo.demo_services", services)
     monkeypatch.setattr("resprint.demo.create_app", lambda _: object())
-    monkeypatch.setattr("resprint.demo.make_server", lambda *a, **kw: server)
+    monkeypatch.setattr("resprint.demo.make_loopback_server", lambda *a, **kw: server)
     with caplog.at_level("INFO", logger="resprint"):
         assert run_demo(8765) == code
     assert "Demo server ready" in caplog.text
     assert "Demo server closed" in caplog.text
     assert all(record.levelname != "ERROR" for record in caplog.records)
     server.server_close.assert_called_once()
+
+
+@pytest.mark.integration
+def test_demo_fixtures_bind_without_reverse_dns(monkeypatch):
+    def reject_lookup(*args):
+        pytest.fail("The loopback fixtures should not resolve their listening address")
+
+    monkeypatch.setattr(socket, "getfqdn", reject_lookup)
+    with demo_services() as fixture:
+        assert fixture.jira_base_url.startswith("http://127.0.0.1:")
+        assert fixture.phorge_base_url.startswith("http://127.0.0.1:")
