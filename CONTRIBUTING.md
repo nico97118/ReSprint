@@ -8,6 +8,19 @@ problem or discuss a feature. Include reproduction steps, expected and actual
 behavior, and relevant Jira/Tempo/Phorge versions. Remove credentials and private
 service data from examples.
 
+## Pull requests and commits
+
+Use a Conventional Commit title such as `fix(cli): handle missing settings`.
+Use `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `ci`, `build`, or
+`chore`. Use `revert` when reverting a change. For incompatible changes,
+add `!` before the colon or put a `BREAKING CHANGE:` footer in the PR
+description. The scope is optional.
+
+GitHub validates the PR title. Squash merges use the PR title and description
+as the final commit message. Work-in-progress commits can use any format.
+See the [release guide](docs/releases.md) for how titles affect versions and
+how to backport a change.
+
 ## Development setup
 
 Use Python 3.11 or later, [uv](https://docs.astral.sh/uv/) and Node.js/npm.
