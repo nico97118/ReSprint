@@ -129,7 +129,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.plan.outputs.sha }}
+          # Run the verifier from the same commit as the workflow.
+          ref: ${{ github.sha }}
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:
@@ -143,9 +145,11 @@ jobs:
           name: distributions
           path: dist
       - name: Qualify distributions against the release source
+        env:
+          RELEASE_SHA: ${{ needs.plan.outputs.sha }}
         run: |
           source_dir=$(mktemp -d)
-          git archive HEAD | tar -xf - -C "$source_dir"
+          git archive "$RELEASE_SHA" | tar -xf - -C "$source_dir"
           (cd dist && sha256sum --check SHA256SUMS)
           python scripts/qualify-distributions.py dist "$source_dir"
 
