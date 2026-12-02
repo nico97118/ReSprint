@@ -8,6 +8,10 @@ problem or discuss a feature. Include reproduction steps, expected and actual
 behavior, and relevant Jira/Tempo/Phorge versions. Remove credentials and private
 service data from examples.
 
+Use a Conventional Commit title for PRs targeting this branch, such as
+`fix(cli): handle missing settings`. See the [1.2 release guide](docs/releases.md)
+for patch releases and backports.
+
 ## Development setup
 
 Use Python 3.11 or later, [uv](https://docs.astral.sh/uv/) and Node.js/npm.

@@ -1,0 +1,213 @@
+name: Stage a GitHub Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full SHA of the merged release PR with successful push CI
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: >-
+      vars.RELEASE_PLEASE_ENABLED == 'true' &&
+      github.ref_type == 'branch' &&
+      (github.ref_name == 'dev' || startsWith(github.ref_name, 'release/'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      pr: ${{ steps.candidate.outputs.pr }}
+      sha: ${{ steps.version.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require successful push CI on the exact release commit
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+          RELEASE_SHA: ${{ inputs.sha }}
+        run: |
+          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$RELEASE_SHA" HEAD
+          runs=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f head_sha="$RELEASE_SHA" -f event=push -f branch="$BRANCH")
+          jq -e --arg sha "$RELEASE_SHA" \
+            'any(.workflow_runs[]; .head_sha == $sha and .conclusion == "success")' \
+            <<< "$runs" >/dev/null
+          git switch --detach "$RELEASE_SHA"
+          tag=$(python3 scripts/check-release-version.py stage)
+          if [[ "$BRANCH" == dev ]]; then
+            [[ "$tag" =~ ^v([0-9]+\.[0-9]+)\. ]]
+            series=${BASH_REMATCH[1]}
+            ref="refs/heads/release/$series"
+            branches=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/release/$series")
+            if jq -e --arg ref "$ref" 'any(.[]; .ref == $ref)' <<< "$branches" >/dev/null; then
+              echo "Release series $series is reserved for its maintenance branch" >&2
+              exit 1
+            fi
+          fi
+          printf 'tag=%s\nsha=%s\n' "$tag" "$RELEASE_SHA" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Get Release Please's candidate and release notes
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+          RELEASE_SHA: ${{ steps.version.outputs.sha }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          npm install --prefix "$RUNNER_TEMP/release-please" --ignore-scripts --no-audit --no-fund release-please@17.6.0
+          NODE_PATH="$RUNNER_TEMP/release-please/node_modules" node scripts/release-candidate.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: release-notes.md
+          if-no-files-found: error
+
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.11.2'
+          enable-cache: false
+      - run: |
+          export SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)
+          uv build --no-sources --out-dir dist
+          (cd dist && sha256sum -- *.whl *.tar.gz > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distributions
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
+
+  smoke:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.12', '3.13', '3.14']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.11.2'
+          enable-cache: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: distributions
+          path: dist
+      - name: Qualify distributions against the release source
+        env:
+          RELEASE_SHA: ${{ needs.plan.outputs.sha }}
+        run: |
+          source_dir=$(mktemp -d)
+          git archive "$RELEASE_SHA" pyproject.toml src/resprint/frontend/templates \
+            src/resprint/frontend/static | tar -xf - -C "$source_dir"
+          (cd dist && sha256sum --check SHA256SUMS)
+          python scripts/qualify-distributions.py dist "$source_dir"
+
+  draft:
+    needs: [plan, smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: github-release
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: release-notes
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: distributions
+          path: dist
+      - name: Create or complete the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_SHA: ${{ needs.plan.outputs.sha }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          PR: ${{ needs.plan.outputs.pr }}
+        run: |
+          (cd dist && sha256sum --check SHA256SUMS)
+          refs=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG")
+          existing=$(jq -r --arg ref "refs/tags/$TAG" '.[] | select(.ref == $ref) | .object.sha' <<< "$refs")
+          if [[ -z "$existing" ]]; then
+            gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$RELEASE_SHA" >/dev/null
+          elif [[ "$existing" != "$RELEASE_SHA" ]]; then
+            echo "Tag $TAG already exists at a different commit" >&2
+            exit 1
+          fi
+          releases=$(gh api --paginate --slurp "repos/$GH_REPO/releases")
+          release=$(jq -c --arg tag "$TAG" 'flatten | map(select(.tag_name == $tag)) | first // empty' <<< "$releases")
+          prerelease=false
+          if [[ "$TAG" == *-* ]]; then prerelease=true; fi
+          if [[ -z "$release" ]]; then
+            flags=(--draft --verify-tag --title "$TAG" --notes-file release-notes.md)
+            if [[ "$prerelease" == true ]]; then flags+=(--prerelease); fi
+            gh release create "$TAG" "${flags[@]}"
+          else
+            jq -e --argjson pre "$prerelease" '.draft and .prerelease == $pre' <<< "$release" >/dev/null
+          fi
+          for asset in dist/*.whl dist/*.tar.gz dist/SHA256SUMS; do
+            name=${asset##*/}
+            if jq -e --arg name "$name" '.assets | any(.name == $name)' <<< "$release" | grep -qx true; then
+              mkdir -p previous
+              gh release download "$TAG" --pattern "$name" --dir previous
+              cmp "$asset" "previous/$name"
+            else
+              gh release upload "$TAG" "$asset"
+            fi
+          done
+          gh label create 'autorelease: tagged' --force --color '0E8A16'
+          gh api "repos/$GH_REPO/issues/$PR/labels" -f 'labels[]=autorelease: tagged' >/dev/null
+          labels=$(gh api "repos/$GH_REPO/issues/$PR/labels")
+          if jq -e 'any(.[]; .name == "autorelease: pending")' <<< "$labels" >/dev/null; then
+            gh api --method DELETE "repos/$GH_REPO/issues/$PR/labels/autorelease%3A%20pending"
+          fi
