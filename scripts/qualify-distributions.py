@@ -14,8 +14,9 @@ import zipfile
 from pathlib import Path
 
 
-def check_contents(wheel, sdist, project):
-    source = Path("src")
+def check_contents(wheel, sdist, source_dir):
+    project = tomllib.loads((source_dir / "pyproject.toml").read_text())["project"]
+    source = source_dir / "src"
     resources = {
         file.relative_to(source).as_posix()
         for directory in ("templates", "static")
@@ -139,8 +140,8 @@ if __name__ == "__main__":
     directory = Path(sys.argv[1]).resolve()
     (wheel,) = directory.glob("*.whl")
     (sdist,) = directory.glob("*.tar.gz")
-    project = tomllib.loads(Path("pyproject.toml").read_text())["project"]
-    version = check_contents(wheel, sdist, project)
+    source_dir = Path(sys.argv[2]) if len(sys.argv) > 2 else Path.cwd()
+    version = check_contents(wheel, sdist, source_dir)
     for artifact in (wheel, sdist):
         smoke(artifact, version)
         print(

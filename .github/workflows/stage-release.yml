@@ -101,6 +101,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           version: '0.11.2'
+          enable-cache: false
       - run: |
           export SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)
           uv build --no-sources --out-dir dist
@@ -126,7 +127,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.plan.outputs.sha }}
+          ref: ${{ github.sha }}
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:
@@ -134,13 +136,20 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           version: '0.11.2'
+          enable-cache: false
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
           name: distributions
           path: dist
-      - run: |
+      - name: Qualify distributions against the release source
+        env:
+          RELEASE_SHA: ${{ needs.plan.outputs.sha }}
+        run: |
+          source_dir=$(mktemp -d)
+          git archive "$RELEASE_SHA" pyproject.toml src/resprint/frontend/templates \
+            src/resprint/frontend/static | tar -xf - -C "$source_dir"
           (cd dist && sha256sum --check SHA256SUMS)
-          python scripts/qualify-distributions.py dist
+          python scripts/qualify-distributions.py dist "$source_dir"
 
   draft:
     needs: [plan, smoke]
