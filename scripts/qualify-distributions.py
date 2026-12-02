@@ -231,6 +231,20 @@ def http_process(command, url, cwd, env, *, stop=None, group=False):
             if process.poll() is None:
                 if group:
                     os.killpg(process.pid, signal.SIGTERM)
+                elif os.name == "nt":
+                    # The console-script launcher can own a separate Python process.
+                    run(
+                        [
+                            Path(env["SYSTEMROOT"]) / "System32/taskkill.exe",
+                            "/T",
+                            "/F",
+                            "/PID",
+                            str(process.pid),
+                        ],
+                        cwd,
+                        env,
+                        capture=True,
+                    )
                 else:
                     process.terminate()
                 try:
