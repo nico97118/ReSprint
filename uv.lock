@@ -615,7 +615,7 @@ wheels = [
 
 [[package]]
 name = "resprint"
-version = "1.3.0-beta.1"
+version = "1.3.0"
 source = { editable = "." }
 dependencies = [
     { name = "flask" },
