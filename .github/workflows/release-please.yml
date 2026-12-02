@@ -29,6 +29,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Check branch and versioning policy
+        id: policy
         env:
           BRANCH: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}
@@ -43,9 +44,16 @@ jobs:
             fi
           fi
           releases=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases")
-          jq -e --arg tag "v$version" \
-            'flatten | all(.draft == false or .tag_name != $tag)' <<< "$releases" >/dev/null
-      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+          draft=$(jq -r --arg tag "v$version" \
+            'flatten | any(.draft and .tag_name == $tag)' <<< "$releases")
+          if [[ "$draft" == true ]]; then
+            echo "Release Please paused while draft v$version exists. Finish the draft, then dispatch Release Please again."
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.policy.outputs.ready == 'true'
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
           target-branch: ${{ github.ref_name }}
           skip-github-release: true

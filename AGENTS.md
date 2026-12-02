@@ -49,7 +49,8 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md) for setup and repository conventio
 - Target `dev` for normal development and the relevant `release/X.Y` branch
   for backports. For squash merges, keep the Conventional Commit PR title
   and description in the resulting commit, including any release or
-  breaking-change footer.
+  breaking-change footer. For rebase merges, put conventional subjects and
+  footers in the individual commits.
 - Follow the target branch's [release guide](docs/releases.md) and
   `release-please-config.json` for versioning. The `release/1.2` maintenance
   line uses stable patch releases after the initial promotion to `1.2.0`.
@@ -58,8 +59,8 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md) for setup and repository conventio
 - Release Please creates or updates the release PR. Let it generate the
   changelog and release version updates, and review the manifest,
   `pyproject.toml` and root project entry in `uv.lock` together. After
-  merging the release PR, successful push CI queues staging on the exact
-  squash SHA. Run **Stage a GitHub Release** with that SHA for manual recovery
+  merging the release PR, successful full push CI queues staging on the exact
+  final squash or rebase SHA. Run **Stage a GitHub Release** with that SHA for manual recovery
   when authorized.
   The workflow qualifies the wheel and sdist before creating a tag and draft.
   A maintainer publishes the GitHub release. When enabled, publishing a stable

@@ -31,7 +31,7 @@ A breaking change in one of those types still triggers a major release.
 ## Promote 1.3.0 to stable
 
 The promotion PR targets `dev`, selects default stable versioning, and carries
-`Release-As: 1.3.0` as a standalone footer in its squash commit. Release Please
+`Release-As: 1.3.0` as a standalone footer in a commit that lands on `dev`. Release Please
 generates the version and changelog PR from that commit. Verify that the
 generated version is `1.3.0` and that the manifest, project metadata and lockfile
 agree before merging it.
@@ -51,8 +51,10 @@ channel for a prerelease increment. An eligible fix on beta.1 produces beta.2.
 Features and breaking changes can also advance the numeric version. Review each
 proposed version.
 
-To move channels, squash a PR with a standalone `Release-As:` footer after a
-blank line in its description. Use the full version, for example
+To move channels, put a standalone `Release-As:` footer after a blank line
+in the description for a squash merge, or in the body of an actual commit
+for a rebase merge. GitHub preserves the individual commit messages when
+rebasing, so a footer written only in the PR description will be lost. Use the full version, for example
 `Release-As: 1.3.0-rc.1` or `Release-As: 1.3.0`. Use a visible change such as
 a `docs:` PR updating release documentation when the promotion is the only
 pending work. Release Please needs a nonempty changelog entry to open a PR.
@@ -70,17 +72,18 @@ remain stable on GitHub.
 
 ## GitHub setup and activation
 
-1. Enable squash merging and set the default squash message to **Pull request
-   title and description**. Disable merge commits and rebase merging if squash
-   is the repository-wide policy. Keep the conventional title and any
-   breaking or release footer when editing the final squash message.
+1. Enable **Squash and merge** and **Rebase and merge**. Set the default squash
+   message to **Pull request title and description** and disable merge commits
+   if you want to enforce linear history. For rebase merges, write Conventional
+   Commit subjects and any release or breaking-change footers in the individual
+   commits. For squash merges, preserve them in the final squash message.
 2. On `dev` and each migrated `release/*` branch, require review, up-to-date
-   branches and the title and CI checks. The check names are
-   **Conventional PR title**, **Lint and frontend assets**, the three
+   branches and the title and CI checks. The current jobs to require are
+   **Conventional PR title**, **Lint and frontend assets**, all three
    **Python … tests and coverage** jobs, **Playwright GUI**, and
-   **Docker build and smoke test**. Apply the checks to maintenance branches
-   after the workflows are present on those branches. Protect the release
-   workflow files and scripts through the same review process.
+   **Docker build and smoke test**. Apply the checks after the corresponding
+   workflows are present on the branch. Protect release workflow files and
+   scripts through the same review process.
 3. Keep default Actions permissions read-only. Enable **Allow GitHub Actions
    to create and approve pull requests** so the workflow token can create the
    PR. The workflow never approves or merges it. GitHub may require an
@@ -103,9 +106,10 @@ remain stable on GitHub.
 
 ## From a release PR to a GitHub Release
 
-1. Review the version, changelog, manifest and lockfile, then squash the
-   release PR after its required checks succeed. Keep the generated PR title
-   and body so Release Please can recognize it.
+1. Review the version, changelog, manifest and lockfile, then use **Squash and
+   merge** or **Rebase and merge** after the required checks succeed. Preserve
+   the generated PR title and body because Release Please reads the release
+   metadata from the merged PR.
 2. After a successful push CI run, **Queue release staging** checks for a
    pending Release Please PR merged at that exact SHA. It dispatches
    **Stage a GitHub Release** on the branch that passed CI. Ordinary pushes
@@ -129,8 +133,11 @@ remain stable on GitHub.
    checksums and signed manifest. Inspect the draft before publishing it in
    GitHub. Complete the draft before starting another release on that branch.
 
-PR CI qualifies GitHub's PR merge ref, while push CI qualifies the commit
-actually tagged after squash. Staging reuses the successful push run and adds
+PR CI qualifies GitHub's PR merge ref. A push that changes the release manifest
+runs full CI on the SHA GitHub landed on the target branch. This is the squash
+commit or the final rewritten commit of a rebase, even if an earlier commit in
+the same push changed the manifest. Ordinary pushes run a smoke check. Staging
+requires all full CI jobs to pass on the release SHA and then adds
 distribution-specific checks. It builds once and shares the files across the
 qualification matrix. Keeping tagging and asset upload in the same dispatch
 avoids relying on follow-up tag or release events from `GITHUB_TOKEN`.
@@ -168,7 +175,7 @@ legacy lines intact.
 - **PR CI waiting or stale.** Approve the bot-triggered runs, or update the PR
   branch and recheck all required statuses. Fix the release version, lockfile,
   or policy on the correct branch before merging.
-- **Staging refuses the SHA.** Check the selected branch, exact squash SHA,
+- **Staging refuses the SHA.** Check the selected branch, exact final squash or rebase SHA,
   successful push CI, pending label and manifest. Rerun failed CI on that
   commit if appropriate. An existing tag on a different commit needs manual
   investigation before any further release work.

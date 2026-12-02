@@ -48,12 +48,32 @@ jobs:
           RELEASE_SHA: ${{ inputs.sha }}
         run: |
           [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]
-          git merge-base --is-ancestor "$RELEASE_SHA" HEAD
-          runs=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
-            -f head_sha="$RELEASE_SHA" -f event=push -f branch="$BRANCH")
-          jq -e --arg sha "$RELEASE_SHA" \
-            'any(.workflow_runs[]; .head_sha == $sha and .conclusion == "success")' \
-            <<< "$runs" >/dev/null
+          git merge-base --is-ancestor "$RELEASE_SHA" HEAD || {
+            echo "Release commit $RELEASE_SHA is not on $BRANCH." >&2
+            exit 1
+          }
+          runs=$(gh api --paginate --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f head_sha="$RELEASE_SHA" -f event=push -f branch="$BRANCH" -f status=success \
+            --jq '.workflow_runs[].id')
+          qualified=false
+          for run in $runs; do
+            jobs=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=all")
+            if jq -e '
+              [.[].jobs[] | select(.conclusion == "success") | .name] as $passed |
+              [
+                "Lint and frontend assets", "Python 3.11 tests and coverage",
+                "Python 3.13 tests and coverage", "Python 3.14 tests and coverage",
+                "Playwright GUI", "Docker build and smoke test"
+              ] | all(. as $name | $passed | index($name) != null)
+            ' <<< "$jobs" >/dev/null; then
+              qualified=true
+              break
+            fi
+          done
+          if [[ "$qualified" != true ]]; then
+            echo "Full push CI must succeed on $RELEASE_SHA before staging. Rerun its push CI." >&2
+            exit 1
+          fi
           git switch --detach "$RELEASE_SHA"
           tag=$(python3 scripts/check-release-version.py stage)
           if [[ "$BRANCH" == dev ]]; then
@@ -65,6 +85,12 @@ jobs:
               echo "Release series $series is reserved for its maintenance branch" >&2
               exit 1
             fi
+          fi
+          ref=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" \
+            --jq ".[] | select(.ref == \"refs/tags/$tag\") | .object.sha")
+          if [[ -n "$ref" && "$ref" != "$RELEASE_SHA" ]]; then
+            echo "Tag $tag already points to $ref instead of $RELEASE_SHA." >&2
+            exit 1
           fi
           printf 'tag=%s\nsha=%s\n' "$tag" "$RELEASE_SHA" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
@@ -155,7 +181,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_SHA: ${{ needs.plan.outputs.sha }}
           TAG: ${{ needs.plan.outputs.tag }}
-          PR: ${{ needs.plan.outputs.pr }}
         run: |
           (cd dist && sha256sum --check SHA256SUMS)
           refs=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG")
@@ -177,8 +202,10 @@ jobs:
           else
             jq -e --argjson pre "$prerelease" '.draft and .prerelease == $pre' <<< "$release" >/dev/null
           fi
+          echo "Uploading or verifying distribution assets for $TAG"
           for asset in dist/*.whl dist/*.tar.gz dist/SHA256SUMS dist/release-manifest.json; do
             name=${asset##*/}
+            echo "Checking release asset $name"
             if jq -e --arg name "$name" '.assets | any(.name == $name)' <<< "$release" | grep -qx true; then
               mkdir -p previous
               gh release download "$TAG" --pattern "$name" --dir previous
@@ -187,7 +214,13 @@ jobs:
               gh release upload "$TAG" "$asset"
             fi
           done
-          echo 'Updating Release Please labels on the merged PR'
+      - name: Mark the merged Release Please PR as tagged
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ needs.plan.outputs.pr }}
+        run: |
+          echo "Updating Release Please labels on PR #$PR"
           gh label create 'autorelease: tagged' --force --color '0E8A16'
           gh api "repos/$GH_REPO/issues/$PR/labels" -f 'labels[]=autorelease: tagged' >/dev/null
           labels=$(gh api "repos/$GH_REPO/issues/$PR/labels")

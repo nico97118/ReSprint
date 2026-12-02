@@ -50,9 +50,24 @@ def main():
     if mode != "stage" or version == "0.0.0":
         sys.exit("Staging requires a merged release PR")
 
+    # GitHub identifies a rebase merge by its final rewritten commit.
+    # A subsequent commit in that PR can follow the version bump.
+    version_commit = subprocess.check_output(
+        [
+            "git",
+            "log",
+            "--first-parent",
+            "-1",
+            "--format=%H",
+            "--",
+            ".release-please-manifest.json",
+        ],
+        text=True,
+    ).strip()
     previous = json.loads(
         subprocess.check_output(
-            ["git", "show", "HEAD^:.release-please-manifest.json"], text=True
+            ["git", "show", f"{version_commit}^:.release-please-manifest.json"],
+            text=True,
         )
     )["."]
     if previous == "0.0.0":
