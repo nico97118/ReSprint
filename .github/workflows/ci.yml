@@ -4,19 +4,49 @@ on:
   push:
     branches: [dev, 'release/**']
   pull_request:
-    branches:
-      [dev, 'release/**', 'feature/local-runtime', 'feature/distribution-qualification']
+    branches: [dev, 'release/**']
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Only newer revisions of the same PR supersede each other.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  scope:
+    name: Select CI scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.scope.outputs.full }}
+      python: ${{ steps.scope.outputs.python }}
+    steps:
+      - if: github.event_name == 'push'
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: scope
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # Compare the whole push range, including multi-commit rebase merges.
+          # Fall back to the full CI if the previous tree cannot be compared.
+          if [[ "$GITHUB_EVENT_NAME" == push ]] &&
+              git diff --quiet "$BEFORE" "$GITHUB_SHA" -- .release-please-manifest.json; then
+            echo 'full=false' >> "$GITHUB_OUTPUT"
+            echo 'python=["3.14"]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'full=true' >> "$GITHUB_OUTPUT"
+            echo 'python=["3.11","3.13","3.14"]' >> "$GITHUB_OUTPUT"
+          fi
+
   quality:
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
     name: Lint and frontend assets
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -41,13 +71,14 @@ jobs:
       - run: uv run --locked ruff check
 
   python:
+    needs: scope
     name: Python ${{ matrix.python }} tests and coverage
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        python: ['3.11', '3.13', '3.14']
+        python: ${{ fromJSON(needs.scope.outputs.python) }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -64,10 +95,17 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: uv sync --dev --locked --python ${{ matrix.python }}
+      - name: Smoke-test the merged application
+        if: needs.scope.outputs.full == 'false'
+        run: uv run --locked pytest tests/test_demo.py tests/test_web.py
       - name: Test with branch coverage
+        if: needs.scope.outputs.full == 'true' && matrix.python == '3.14'
         run: uv run --python ${{ matrix.python }} --locked pytest --cov --cov-report=term-missing --cov-report=xml --cov-report=html --junitxml=test-results/pytest.xml
+      - name: Test on a secondary Python version
+        if: needs.scope.outputs.full == 'true' && matrix.python != '3.14'
+        run: uv run --python ${{ matrix.python }} --locked pytest --junitxml=test-results/pytest.xml
       - name: Preserve coverage and test reports
-        if: always()
+        if: always() && needs.scope.outputs.full == 'true'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: python-reports-${{ matrix.python }}
@@ -78,6 +116,8 @@ jobs:
           retention-days: 14
 
   browser:
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
     name: Playwright GUI
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -97,7 +137,6 @@ jobs:
           python-version-file: .python-version
       - run: uv sync --dev --locked
       - run: npm ci
-      - run: npm run minify:check
       - run: npx playwright install --with-deps chromium firefox
       - run: npm run test:e2e
       - name: Preserve browser reports and failure traces
@@ -111,6 +150,8 @@ jobs:
           retention-days: 14
 
   docker:
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
     name: Docker build and smoke test
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -122,9 +163,8 @@ jobs:
       - run: bash scripts/docker-smoke.sh resprint:ci
 
   distributions:
-    # Qualify the stack during review. Regular releases run this same workflow
-    # once on the selected release SHA as part of staging.
-    if: github.event_name == 'workflow_dispatch' || github.base_ref == 'feature/local-runtime'
+    # Regular releases qualify once on the selected SHA as part of staging.
+    if: github.event_name == 'workflow_dispatch'
     uses: ./.github/workflows/qualify-distributions.yml
     with:
       source-sha: ${{ github.sha }}

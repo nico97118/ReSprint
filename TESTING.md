@@ -186,19 +186,22 @@ See [Docker deployment](docs/deployment.md) for normal application hosting.
 
 [.github/workflows/ci.yml](.github/workflows/ci.yml) runs on pushes and pull
 requests targeting `dev` or `release/**`, and on manual dispatch. Dependencies
-are installed from `uv.lock` and `package-lock.json`.
+are installed from `uv.lock` and `package-lock.json`. Pull requests and pushes
+that change the release manifest run the full suite. Ordinary pushes run the
+demo and web smoke tests on Python 3.14. A manual CI dispatch runs the full
+suite and distribution qualification.
 
 | Job | Environment | Checks and artifacts |
 | --- | --- | --- |
 | Quality | Ubuntu, default Python, Node.js 22 | Ruff format/lint and minified asset consistency; five-minute timeout. |
-| Python | Ubuntu, Python 3.11/3.13/3.14, Node.js 22 | Full suite and coverage gate; coverage XML/HTML and JUnit reports. |
+| Python | Ubuntu, Python 3.11/3.13/3.14, Node.js 22 | Full suite and JUnit reports on all versions, plus the coverage gate and XML/HTML coverage reports on Python 3.14. |
 | Browser | Ubuntu, default Python, Node.js 22, Chromium/Firefox | Playwright scenarios; HTML report and failure traces/screenshots. |
 | Docker | Ubuntu and Docker | Image build and smoke script against local fixtures. |
-| Distribution qualification | Linux x86-64, macOS ARM64; advisory jobs on macOS Intel and Windows x64 | Shared by release staging and CI dispatch. Also runs for review of the distribution stack. |
+| Distribution qualification | Linux x86-64, macOS ARM64; advisory jobs on macOS Intel and Windows x64 | Shared by release staging and manual CI dispatch. |
 
 Python, browser and Docker jobs have ten-minute timeouts. Python and browser
 artifacts are retained for 14 days, including on failure when produced. Newer
-runs cancel superseded runs on the same ref. Repository permissions are
+PR runs cancel superseded runs for the same PR. Push runs are independent. Repository permissions are
 read-only; CI checks generated assets without committing changes.
 
 Git hooks run Ruff, pytest and relevant minified-asset checks, and reject `.env`
