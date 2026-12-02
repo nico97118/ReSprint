@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.3.0](https://github.com/nico97118/ReSprint/compare/v1.3.0-beta.1...v1.3.0) (2026-12-02)
+
+
+### Documentation
+
+* **release:** prepare stable ReSprint 1.3.0 ([4b77985](https://github.com/nico97118/ReSprint/commit/4b77985145211c6fa63cc0888431e3515dbcdc44))
+* **release:** prepare stable ReSprint 1.3.0 ([#25](https://github.com/nico97118/ReSprint/issues/25)) ([ff25c62](https://github.com/nico97118/ReSprint/commit/ff25c628fdc9045f99b63c2f203185f361246f3b))
+* **testing:** spell out the distribution qualification matrix ([e4fd16f](https://github.com/nico97118/ReSprint/commit/e4fd16f765235b07e8aea36ad0f794409738eba7))
+
 ## 1.3.0-beta.1 (2026-12-02)
 
 
