@@ -8,6 +8,12 @@ on:
         required: true
         type: string
 
+      index:
+        description: Target index (TestPyPI requires separate approval)
+        type: choice
+        options: [pypi, testpypi]
+        default: pypi
+
 permissions: {}
 
 concurrency:
@@ -16,11 +22,15 @@ concurrency:
 
 jobs:
   collect:
-    if: vars.PYPI_PUBLISH_ENABLED == 'true' && github.ref == 'refs/heads/dev'
+    if: >-
+      github.ref == 'refs/heads/dev' &&
+      ((inputs.index == 'pypi' && vars.PYPI_PUBLISH_ENABLED == 'true') ||
+       (inputs.index == 'testpypi' && vars.TEST_PYPI_PUBLISH_ENABLED == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
+      attestations: read
     outputs:
       pending: ${{ steps.collect.outputs.pending }}
     steps:
@@ -32,13 +42,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
+          INDEX: ${{ inputs.index }}
         run: |
           [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           gh release view "$TAG" --json isDraft,isPrerelease,tagName \
             --jq '[.isDraft,.isPrerelease,.tagName] | @tsv' > release.tsv
           [[ "$(cat release.tsv)" == "$(printf 'false\tfalse\t%s' "$TAG")" ]]
-          gh release download "$TAG" --dir dist --pattern '*.whl' --pattern '*.tar.gz' --pattern SHA256SUMS
-          count=$(python3 scripts/select-pypi-distributions.py "${TAG#v}" dist upload)
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" \
+            --jq 'select(.object.type == "commit") | .object.sha')
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          gh release download "$TAG" --dir dist --pattern '*.whl' --pattern '*.tar.gz' \
+            --pattern SHA256SUMS --pattern release-manifest.json
+          count=$(python3 scripts/select-pypi-distributions.py "$TAG" "$commit" \
+            "$GITHUB_REPOSITORY" dist upload --index "$INDEX")
           printf 'pending=%s\n' "$count" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: steps.collect.outputs.pending != '0'
@@ -53,7 +69,7 @@ jobs:
     if: needs.collect.outputs.pending != '0'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment: pypi
+    environment: ${{ inputs.index }}
     permissions:
       id-token: write
     steps:
@@ -62,3 +78,6 @@ jobs:
           name: pypi-distributions
           path: dist
       - uses: pypa/gh-action-pypi-publish@ed0c53931b1dc9bd32cbe73a98c7f6766f8a527e # v1.13.0
+        with:
+          repository-url: ${{ inputs.index == 'testpypi' && 'https://test.pypi.org/legacy/' || 'https://upload.pypi.org/legacy/' }}
+          attestations: true
