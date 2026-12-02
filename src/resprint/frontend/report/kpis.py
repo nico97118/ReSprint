@@ -62,7 +62,18 @@ def _kpi_blocks(kpis: ReportKpiView) -> tuple[KpiGroup, ...]:
                 KpiBlock(
                     title=t("report.issue_type_consumed_time"),
                     html=_render_consumed_time_comparison(
-                        kpis.consumed_time_comparison
+                        kpis.consumed_time_comparison,
+                        chart_id="consumed-time-by-issue-type-chart",
+                        label=t("report.consumed_time_comparison_label"),
+                    ),
+                    wide=True,
+                ),
+                KpiBlock(
+                    title=t("report.priority_consumed_time"),
+                    html=_render_consumed_time_comparison(
+                        kpis.priority_consumed_time,
+                        chart_id="consumed-time-by-priority-chart",
+                        label=t("report.priority_consumed_time_label"),
                     ),
                     wide=True,
                 ),
@@ -191,19 +202,21 @@ def _ticket_progress_chart_config(
     }
 
 
-def _render_consumed_time_comparison(kpi: ConsumedTimeComparisonView) -> str:
+def _render_consumed_time_comparison(
+    kpi: ConsumedTimeComparisonView, *, chart_id: str, label: str
+) -> str:
     if kpi.is_empty:
         return f'<div class="muted">{t("report.no_time")}</div>'
 
     return _chart_frame(
         render_chart(
-            "consumed-time-by-issue-type-chart",
+            chart_id,
             _consumed_time_comparison_chart_config(
-                kpi.issue_types,
+                kpi.categories,
                 kpi.sprint_seconds,
                 kpi.out_of_sprint_seconds,
             ),
-            label=t("report.consumed_time_comparison_label"),
+            label=label,
             class_name="consumed-time-comparison-chart",
         ),
         "kpi-chart-frame consumed-time-comparison-frame",
@@ -211,20 +224,20 @@ def _render_consumed_time_comparison(kpi: ConsumedTimeComparisonView) -> str:
 
 
 def _consumed_time_comparison_chart_config(
-    issue_types: tuple[str, ...],
+    categories: tuple[str, ...],
     sprint_seconds: dict[str, int],
     out_of_sprint_seconds: dict[str, int],
 ) -> dict[str, object]:
     return {
         "type": "bar",
         "data": {
-            "labels": list(issue_types),
+            "labels": list(categories),
             "datasets": [
                 {
                     "label": t("report.sprint"),
                     "data": [
-                        round(seconds_to_days(sprint_seconds.get(issue_type, 0)), 2)
-                        for issue_type in issue_types
+                        seconds_to_days(sprint_seconds.get(category, 0))
+                        for category in categories
                     ],
                     "backgroundColor": _chart_color("sprint"),
                     "borderWidth": 0,
@@ -233,10 +246,8 @@ def _consumed_time_comparison_chart_config(
                 {
                     "label": t("report.out_of_sprint"),
                     "data": [
-                        round(
-                            seconds_to_days(out_of_sprint_seconds.get(issue_type, 0)), 2
-                        )
-                        for issue_type in issue_types
+                        seconds_to_days(out_of_sprint_seconds.get(category, 0))
+                        for category in categories
                     ],
                     "backgroundColor": _chart_color("out-of-sprint"),
                     "borderWidth": 0,

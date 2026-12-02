@@ -44,13 +44,13 @@ class TimeRatioView:
 
 @dataclass(frozen=True)
 class ConsumedTimeComparisonView:
-    issue_types: tuple[str, ...]
+    categories: tuple[str, ...]
     sprint_seconds: dict[str, int]
     out_of_sprint_seconds: dict[str, int]
 
     @property
     def is_empty(self) -> bool:
-        return not self.issue_types
+        return not self.categories
 
 
 @dataclass(frozen=True)
@@ -93,6 +93,7 @@ class ReportKpiView:
     ticket_progress: TicketProgressView
     consumed_time_ratio: TimeRatioView
     consumed_time_comparison: ConsumedTimeComparisonView
+    priority_consumed_time: ConsumedTimeComparisonView
     sprint_time: IssueTypeTimeKpiView
     out_of_sprint_time: IssueTypeTimeKpiView
     estimate_projection: EstimateProjectionView
@@ -106,7 +107,16 @@ def build_report_kpis(review: SprintReview) -> ReportKpiView:
     return ReportKpiView(
         ticket_progress=_ticket_progress(review),
         consumed_time_ratio=_consumed_time_ratio(review, review_items),
-        consumed_time_comparison=_consumed_time_comparison(review, review_items),
+        consumed_time_comparison=_consumed_time_comparison(
+            review_items,
+            review.out_of_sprint,
+            lambda item: item.issue.issue_type or t("report.no_issue_type"),
+        ),
+        priority_consumed_time=_consumed_time_comparison(
+            tuple(item for item in review_items if item.tempo_seconds),
+            tuple(item for item in review.out_of_sprint if item.tempo_seconds),
+            lambda item: item.issue.priority or t("report.no_priority"),
+        ),
         sprint_time=_issue_type_time_kpi(
             review_items,
             total_label=t("report.total_sprint_time"),
@@ -198,25 +208,28 @@ def _consumed_time_ratio(
 
 
 def _consumed_time_comparison(
-    review: SprintReview,
-    review_items: tuple[IssueReviewItem, ...],
+    sprint_items: tuple[IssueReviewItem, ...],
+    out_of_sprint_items: tuple[IssueReviewItem, ...],
+    category_for: Callable[[IssueReviewItem], str],
 ) -> ConsumedTimeComparisonView:
-    sprint_seconds = _tempo_seconds_by_issue_type(review_items)
-    out_of_sprint_seconds = _tempo_seconds_by_issue_type(review.out_of_sprint)
-    issue_types = tuple(
+    sprint_seconds = _tempo_seconds_by_category(sprint_items, category_for)
+    out_of_sprint_seconds = _tempo_seconds_by_category(
+        out_of_sprint_items, category_for
+    )
+    categories = tuple(
         sorted(
             sprint_seconds.keys() | out_of_sprint_seconds.keys(),
-            key=lambda issue_type: (
+            key=lambda category: (
                 -(
-                    sprint_seconds.get(issue_type, 0)
-                    + out_of_sprint_seconds.get(issue_type, 0)
+                    sprint_seconds.get(category, 0)
+                    + out_of_sprint_seconds.get(category, 0)
                 ),
-                issue_type,
+                category,
             ),
         )
     )
     return ConsumedTimeComparisonView(
-        issue_types=issue_types,
+        categories=categories,
         sprint_seconds=sprint_seconds,
         out_of_sprint_seconds=out_of_sprint_seconds,
     )
@@ -308,14 +321,17 @@ def _issue_type_time_kpi(
     )
 
 
-def _tempo_seconds_by_issue_type(items: tuple[IssueReviewItem, ...]) -> dict[str, int]:
-    seconds_by_issue_type: dict[str, int] = {}
+def _tempo_seconds_by_category(
+    items: tuple[IssueReviewItem, ...],
+    category_for: Callable[[IssueReviewItem], str],
+) -> dict[str, int]:
+    seconds_by_category: dict[str, int] = {}
     for item in items:
-        issue_type = item.issue.issue_type or t("report.no_issue_type")
-        seconds_by_issue_type[issue_type] = (
-            seconds_by_issue_type.get(issue_type, 0) + item.tempo_seconds
+        category = category_for(item)
+        seconds_by_category[category] = (
+            seconds_by_category.get(category, 0) + item.tempo_seconds
         )
-    return seconds_by_issue_type
+    return seconds_by_category
 
 
 def _seconds_value(seconds: int | None) -> int:
