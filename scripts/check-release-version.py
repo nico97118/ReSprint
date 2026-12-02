@@ -2,16 +2,12 @@
 
 import json
 import os
-import re
 import subprocess
 import sys
 import tomllib
 from pathlib import Path
 
-SEMVER = re.compile(
-    r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
-    r"(?:-(alpha|beta|rc)\.([1-9][0-9]*))?"
-)
+from release_artifacts import SEMVER, python_version
 
 
 def version_key(match):
@@ -75,10 +71,7 @@ def main():
     package = next(
         package for package in lock["package"] if package["name"] == "resprint"
     )
-    canonical = version
-    if match[4]:
-        channel = {"alpha": "a", "beta": "b", "rc": "rc"}[match[4]]
-        canonical = f"{match[1]}.{match[2]}.{match[3]}{channel}{match[5]}"
+    canonical = python_version(f"v{version}")
     if {project["version"], package["version"]} - {version, canonical}:
         sys.exit("Manifest, project and lockfile versions differ")
     print(f"v{version}")
