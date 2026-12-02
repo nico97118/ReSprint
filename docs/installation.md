@@ -8,8 +8,8 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and use a
 Python version supported by the distribution (minimum 3.11). Python 3.13 is
 the reference for the complete tool lifecycle. uv can provision Python.
 
-When a [GitHub Release](https://github.com/nico97118/ReSprint/releases)
-contains a wheel, download it and substitute its real filename below.
+Download the wheel from a published [GitHub Release](https://github.com/nico97118/ReSprint/releases)
+that includes Python distributions. Use the exact downloaded filename below.
 The demo uses fictional Jira, Tempo and Phorge data.
 
 ```bash
@@ -32,7 +32,7 @@ For shared hosting, see [Docker deployment](deployment.md). The local server
 is intended for a single workstation and listens on loopback. A shared
 instance requires an authenticated reverse proxy and network isolation.
 
-## Planned PyPI installation
+## Install from PyPI once available
 
 The following commands apply once the maintainers publish ReSprint on PyPI:
 
@@ -40,9 +40,11 @@ The following commands apply once the maintainers publish ReSprint on PyPI:
 uvx resprint --demo
 uv tool install resprint
 resprint
-uv tool upgrade resprint
 ```
 
+## Update or uninstall
+
+For a PyPI installation, run `uv tool upgrade resprint`.
 If you installed a release wheel directly, update by installing the new wheel
 with `uv tool install --force ./resprint-VERSION-py3-none-any.whl`.
 Use `uv tool uninstall resprint` to remove the tool. Your configuration, CA
@@ -54,17 +56,16 @@ want to keep.
 
 | Platform | Qualification |
 | --- | --- |
-| Linux x86-64 and macOS ARM64 | Release gate for the first official PyPI release. The Python 3.13 job covers the full uv lifecycle. |
+| Linux x86-64 and macOS ARM64 | Required distribution qualification for GitHub release staging. The Python 3.13 job covers the full uv lifecycle. |
 | macOS Intel and Windows x86-64 | Advisory artifact smoke test. |
 | Linux ARM64 and FreeBSD | Future native qualification. |
 
 See the [test matrix](../TESTING.md#qualify-built-python-distributions) for
-runner and Python coverage. Official support is determined by the qualified
-release artifacts.
+runner and Python coverage. The same wheel and sdist are exercised across the matrix.
 
 ## Run from a checkout
 
-For the autonomous demo from source:
+To run the demo from source before installing a release:
 
 ```bash
 git clone https://github.com/nico97118/ReSprint.git

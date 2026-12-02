@@ -45,8 +45,8 @@ the report is generated, even for a past sprint. It does not reconstruct the
 state at sprint closure. Accepted reviews remain open until closed; abandoned
 reviews have a separate count. Missing or inaccessible reviews are unknown.
 
-No references means no Phorge request. Phorge failures preserve the Jira/Tempo report and referenced review rows with unknown
-states. Repository lookup failures preserve any resolved review states.
+ReSprint contacts Phorge only when it finds review references. Phorge failures
+preserve the Jira/Tempo report and mark the referenced reviews as unknown. Repository lookup failures preserve any resolved review states.
 
 ## Reviewer decisions and readiness
 
@@ -87,15 +87,14 @@ a ticket with only abandoned reviews behaves like a ticket without reviews.
 ## Reviewer details and authors
 
 Each review row expands to show its raw Phorge status and reviewer details:
-validators (check icon), mandatory
-approvals pending (clock icon), and reviewers requesting changes (cross icon).
+validators (check icon), mandatory approvals pending (clock icon), and
+reviewers requesting changes (cross icon).
 Only current `accepted` decisions are shown as validations. Reviewer names,
 including project reviewers, are resolved in read-only `phid.query` batches
 shared across reviews. Inaccessible names are replaced with a translated
 placeholder without losing decisions or counts. JSON retains the reviewer
 PHID, status, blocking flag and optional display name in `reviewers` (null
 when reviewer data is unavailable, an empty list when there are no reviewers).
-
 
 ## Readiness thresholds
 

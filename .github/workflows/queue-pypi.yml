@@ -1,0 +1,30 @@
+name: Queue PyPI publication
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  dispatch:
+    if: >-
+      vars.PYPI_PUBLISH_ENABLED == 'true' &&
+      github.event.release.draft == false &&
+      github.event.release.prerelease == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Promote the published stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo 'Skipping publication for a tag outside the stable release format.'
+            exit 0
+          fi
+          gh workflow run publish-pypi.yml --repo "$GITHUB_REPOSITORY" \
+            --ref dev -f "tag=$TAG" -f index=pypi

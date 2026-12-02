@@ -2,6 +2,9 @@
 
 [Back to README](../README.md)
 
+Run `resprint --demo` if you already installed the tool. From a repository
+checkout, run:
+
 ```bash
 uv run --locked --no-dev resprint --demo
 # If port 5000 is already in use:

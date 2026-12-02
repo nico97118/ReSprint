@@ -20,17 +20,23 @@ linked Differential reviews.
 
 ## Try the demo
 
-With [uv](https://docs.astral.sh/uv/getting-started/installation/) and a wheel
-from a [GitHub Release](https://github.com/nico97118/ReSprint/releases) that
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) to try
+ReSprint with fictional data and no credentials. From a repository checkout:
+
+```bash
+git clone https://github.com/nico97118/ReSprint.git
+cd ReSprint
+uv run --locked --no-dev resprint --demo
+```
+
+If you downloaded a wheel from a [GitHub Release](https://github.com/nico97118/ReSprint/releases) that
 includes Python artifacts, run:
 
 ```bash
 uvx --from ./resprint-VERSION-py3-none-any.whl resprint --demo
 ```
 
-Replace `VERSION` with the downloaded wheel's version. See the [installation
-guide](docs/installation.md) for installing a wheel and running from a
-repository checkout.
+Use the exact wheel filename you downloaded.
 
 Open [localhost:5000](http://127.0.0.1:5000/), select the demo sprint, choose the
 Tempo team and generate a report. The demo runs local Jira, Tempo and Phorge
@@ -61,10 +67,11 @@ assets are bundled with the application.
 ## Installation
 
 Install a release wheel with `uv tool install ./resprint-VERSION-py3-none-any.whl`,
-create a [configuration profile](docs/configuration.md), then run `resprint`.
+create a [configuration profile](docs/configuration.md), then run `resprint`
+to start the local web interface.
 For a server deployment, use the [Docker guide](docs/deployment.md).
 The [installation guide](docs/installation.md) covers platform qualification,
-the planned PyPI commands, updates and removal.
+updates, removal and the commands to use once PyPI publication is available.
 
 ## Usage
 
@@ -76,7 +83,8 @@ resprint
 
 Open [localhost:5000](http://127.0.0.1:5000/). Select a board and sprint, or enter a
 date range and JQL query. Then choose a Tempo team and the members whose time
-should contribute to the report. `jira.project_key` is needed to list boards.
+should contribute to the report. `jira.project_key` is needed to list boards. Use
+`--config PATH` to select a profile or `--port 5001` to use a different local port.
 
 The report provides charts, expandable issue details, search and filters. The
 **Export** button downloads the displayed data as JSON or Markdown.
@@ -132,8 +140,8 @@ An issue in progress below the threshold does not appear in the first three
 sections. The report highlights issues for discussion using these selection rules.
 
 Jira supplies issue details and total worklogs; Tempo supplies period time for
-the selected participants. Displayed durations use working days, with seven
-hours per day by default. JSON retains explicit seconds/hours fields, and
+the selected participants. Displayed durations use working days, hours and minutes,
+with seven hours per working day by default. JSON retains explicit seconds/hours fields, and
 `--min-hours` is always expressed in hours.
 
 Reports reflect data available when generated. In particular, the optional
@@ -149,6 +157,7 @@ loads can fail while leaving a usable report; consult the logs for warnings.
 - [Demo dataset and local API fixtures](docs/demo.md)
 - [Development and frontend assets](CONTRIBUTING.md)
 - [Testing infrastructure and commands](TESTING.md)
+- [Release and distribution process](docs/releases.md)
 
 ## Help and contributing
 
