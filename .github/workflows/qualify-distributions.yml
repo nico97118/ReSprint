@@ -1,0 +1,114 @@
+name: Qualify Python distributions
+
+on:
+  workflow_call:
+    inputs:
+      source-sha:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.11.2'
+          enable-cache: false
+      - name: Build candidate and isolated upgrade fixture
+        env:
+          SOURCE_SHA: ${{ inputs.source-sha }}
+        run: |
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          export SOURCE_DATE_EPOCH=$(git show -s --format=%ct "$SOURCE_SHA")
+          source_dir=$(mktemp -d)
+          git archive "$SOURCE_SHA" | tar -xf - -C "$source_dir"
+          uv build --no-sources --out-dir "$PWD/dist" "$source_dir"
+          (cd dist && sha256sum -- *.whl *.tar.gz > SHA256SUMS)
+          # Exercise upgrades without requiring a previous public PyPI release.
+          uv version 0.0.0 --frozen --project "$source_dir"
+          uv build --wheel --no-sources --out-dir "$PWD/upgrade-fixture" "$source_dir"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distributions
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distribution-upgrade-fixture
+          path: upgrade-fixture/*.whl
+          if-no-files-found: error
+          retention-days: 7
+
+  smoke:
+    needs: build
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.experimental || false }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, python: '3.11'}
+          - {os: ubuntu-latest, python: '3.12'}
+          - {os: ubuntu-latest, python: '3.13', journey: true}
+          - {os: ubuntu-latest, python: '3.14'}
+          - {os: macos-15, python: '3.13', journey: true}
+          - {os: macos-15-intel, python: '3.13', experimental: true}
+          - {os: windows-2025, python: '3.13', experimental: true}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Use the caller's workflow commit for the verifier.
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.11.2'
+          enable-cache: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: distributions
+          path: dist
+      - if: matrix.journey
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: distribution-upgrade-fixture
+          path: upgrade-fixture
+      - name: Qualify distributions outside the checkout
+        env:
+          SOURCE_SHA: ${{ inputs.source-sha }}
+          RUN_TOOL_JOURNEY: ${{ matrix.journey || false }}
+        run: |
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          source_dir=$(mktemp -d)
+          git archive "$SOURCE_SHA" | tar -xf - -C "$source_dir"
+          if [[ "$RUN_TOOL_JOURNEY" == 'true' ]]; then
+            python scripts/qualify-distributions.py dist "$source_dir" --verify-checksums --upgrade-from upgrade-fixture/*.whl
+          else
+            python scripts/qualify-distributions.py dist "$source_dir" --verify-checksums
+          fi

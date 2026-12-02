@@ -4,7 +4,7 @@ on:
   push:
     branches: [dev, 'release/**']
   pull_request:
-    branches: [dev, 'release/**']
+    branches: [dev, 'release/**', 'feature/local-runtime']
   workflow_dispatch:
 
 permissions:
@@ -118,3 +118,11 @@ jobs:
           persist-credentials: false
       - run: docker build --tag resprint:ci .
       - run: bash scripts/docker-smoke.sh resprint:ci
+
+  distributions:
+    # Qualify the stack during review. Regular releases run this same workflow
+    # once on the selected release SHA as part of staging.
+    if: github.event_name == 'workflow_dispatch' || github.base_ref == 'feature/local-runtime'
+    uses: ./.github/workflows/qualify-distributions.yml
+    with:
+      source-sha: ${{ github.sha }}
