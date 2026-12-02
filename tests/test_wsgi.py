@@ -42,3 +42,17 @@ def test_wsgi_startup_failure_is_logged_and_preserves_the_exception(
     assert "WSGI application startup failed: ValueError" in records[0].message
     assert records[0].exc_info is None
     assert "private configuration contents" not in caplog.text
+
+
+def test_wsgi_invalid_profile_logs_only_safe_diagnostic(tmp_path, monkeypatch, caplog):
+    import pytest
+
+    settings = tmp_path / "settings.toml"
+    settings.write_text('[jira]\napi_token = "fictional-private-token')
+    monkeypatch.setenv("RESPRINT_CONFIG", str(settings))
+    with pytest.raises(SystemExit) as error:
+        create_application()
+    assert error.value.code == 3
+    assert "Invalid TOML configuration" in caplog.text
+    assert "fictional-private-token" not in caplog.text
+    assert "Traceback" not in caplog.text

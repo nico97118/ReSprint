@@ -1,4 +1,4 @@
-# Example configuration for ReSprint (non-secret settings)
+# Example configuration for ReSprint
 
 # -------------------------------------------------
 # Jira configuration
@@ -6,6 +6,9 @@
 [jira]
 # Base URL of your Jira instance (without trailing slash)
 base_url = "https://jira.example.com"
+
+# Optional plaintext token. Prefer the environment for managed deployments.
+# api_token = "your-jira-api-token"
 
 # Project key used to list boards in the web UI; optional for CLI reports
 project_key = "ABC"
@@ -63,6 +66,7 @@ jira_issue_request_timeout = 10
 enabled = false
 # jira_fields = ["customfield_12345"]
 # base_url = "https://phorge.example.test"
+# api_token = "your-phorge-api-token"
 # ca_bundle = "/etc/ssl/certs/company-ca.pem"
 
 # An open review is "Ready to close" when validations >= minimum and

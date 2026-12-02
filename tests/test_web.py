@@ -362,7 +362,8 @@ def test_index_fails_fast_when_jira_server_info_is_unreachable() -> None:
     assert (
         "Impossible de contacter Jira avec la configuration actuelle" in response.text
     )
-    assert "Jira serverInfo unavailable" in response.text
+    assert "Jira serverInfo unavailable" not in response.text
+    assert "ConnectionError" in response.text
     assert 'class="error-panel"' in response.text
     assert 'href="/assets/min/common.min.css"' in response.text
     assert 'src="/assets/min/theme.min.js"' in response.text
@@ -964,7 +965,8 @@ def test_report_get_renders_error_page_when_jira_or_tempo_is_unreachable() -> No
     assert response.status_code == 502
     assert "<h1>Erreur Jira ou Tempo</h1>" in response.text
     assert "Impossible de contacter Jira ou Tempo" in response.text
-    assert "Jira timeout" in response.text
+    assert "Jira timeout" not in response.text
+    assert "ConnectionError" in response.text
     assert "Traceback" not in response.text
 
 
@@ -1009,7 +1011,8 @@ def test_participants_scope_failure_returns_502(monkeypatch, failure):
     app = create_app(_settings(), jira_client=jira, tempo_client=FakeTempoClient())
     response = app.test_client().get("/participants?sprint_id=456")
     assert response.status_code == 502
-    assert "Jira unavailable" in response.text
+    assert "Jira unavailable" not in response.text
+    assert failure.__name__ in response.text
     assert "Traceback" not in response.text
 
 
@@ -1170,3 +1173,53 @@ def test_fatal_upstream_error_is_logged_once_without_remote_content(
     assert "private-token" not in caplog.text
     assert "secret=body" not in caplog.text
     assert failures[0].exc_info is None
+
+
+@pytest.mark.parametrize(
+    "headers, status",
+    [
+        ({"Host": "invalid.example.test"}, 400),
+        ({"Origin": "http://localhost:9000"}, 403),
+        ({"Sec-Fetch-Site": "cross-site"}, 403),
+        ({"Sec-Fetch-Site": "same-site"}, 403),
+        ({"Referer": "https://example.test/"}, 403),
+        ({"Referer": "http://[bad-url"}, 403),
+    ],
+)
+def test_local_runtime_rejects_foreign_browser_requests_before_jira(headers, status):
+    jira = FakeJiraClient()
+    app = create_app(_settings(), jira_client=jira, local_hosts=["localhost"])
+    response = app.test_client().get("/", headers=headers)
+    assert response.status_code == status
+    assert jira.server_info_calls == 0
+    assert "Access-Control-Allow-Origin" not in response.headers
+
+
+def test_local_responses_are_private_and_retain_same_origin_navigation():
+    jira = FakeJiraClient()
+    app = create_app(_settings(), jira_client=jira, local_hosts=["localhost"])
+    response = app.test_client().get(
+        "/", headers={"Sec-Fetch-Site": "same-origin", "Referer": "http://localhost/"}
+    )
+    assert response.status_code == 200
+    assert jira.server_info_calls == 1
+    assert response.cache_control.no_store
+    assert response.headers["Referrer-Policy"] == "no-referrer"
+    assert response.headers["Content-Security-Policy"] == "frame-ancestors 'none'"
+    assert response.headers["Cross-Origin-Resource-Policy"] == "same-origin"
+
+
+def test_unhandled_failure_log_omits_raw_exception_and_url(caplog):
+    jira = FakeJiraClient()
+
+    def fail():
+        raise RuntimeError("secret-in-exception")
+
+    jira.server_info = fail
+    app = create_app(_settings(), jira_client=jira)
+    response = app.test_client().get("/?jql=private-query")
+    assert response.status_code == 500
+    assert "RuntimeError" in caplog.text
+    for private in ("secret-in-exception", "private-query", "Traceback"):
+        assert private not in caplog.text
+        assert private not in response.text

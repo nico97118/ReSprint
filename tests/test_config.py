@@ -2,13 +2,11 @@ import os
 from pathlib import Path
 
 import pytest
-import tomli
 
 from resprint.config import (
     DEFAULT_IGNORED_CHANGELOG_FIELDS,
+    ConfigurationError,
     Settings,
-    load_env,
-    load_toml,
 )
 
 
@@ -93,6 +91,13 @@ def write_settings_toml(tmp_dir: Path, **overrides: str) -> None:
 def isolate_dotenv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # Work inside a temporary directory for every test.
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        "resprint.config.user_config_path", lambda *a, **k: tmp_path / "profile"
+    )
+    monkeypatch.delenv("RESPRINT_CONFIG", raising=False)
+    monkeypatch.delenv("JIRA_API_TOKEN", raising=False)
+    monkeypatch.delenv("PHORGE_API_TOKEN", raising=False)
+    monkeypatch.delenv("PYTHON_DOTENV_DISABLED", raising=False)
     # Initialise a full ``settings.toml`` with defaults.
     write_settings_toml(tmp_path)
     # chdir isolates .env lookups without patching global filesystem functions.
@@ -119,7 +124,7 @@ def test_settings_prefers_new_filename_without_merging(monkeypatch):
 
 @pytest.mark.parametrize(
     "configuration, expected_error",
-    [("", ValueError), ("invalid TOML", tomli.TOMLDecodeError)],
+    [("", ValueError), ("invalid TOML", ConfigurationError)],
 )
 def test_settings_does_not_fall_back_from_invalid_new_file(
     monkeypatch, configuration, expected_error
@@ -132,14 +137,13 @@ def test_settings_does_not_fall_back_from_invalid_new_file(
         Settings.from_sources()
 
 
-def test_load_toml_explicit_path_does_not_fall_back():
+def test_explicit_config_does_not_fall_back(monkeypatch):
+    monkeypatch.setenv("JIRA_API_TOKEN", "test")
     Path("setting.toml").write_text('[jira]\nbase_url = "https://legacy.test"\n')
     Path("custom.toml").write_text('[jira]\nbase_url = "https://custom.test"\n')
-
-    assert load_toml("custom.toml") == {"jira": {"base_url": "https://custom.test"}}
-    assert load_toml("missing.toml") == {}
-    Path("settings.toml").unlink()
-    assert load_toml("settings.toml") == {}
+    assert Settings.from_sources("custom.toml").jira_base_url == "https://custom.test"
+    with pytest.raises(ConfigurationError, match="Configuration file not found"):
+        Settings.from_sources("missing.toml")
 
 
 def test_settings_accepts_jira_token_without_tempo_token(
@@ -188,16 +192,12 @@ def test_settings_accepts_bearer_auth_without_username(
     assert settings.log_level == "debug"
 
 
-def test_settings_reads_jira_ca_bundle(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_settings_reads_jira_ca_bundle(monkeypatch, tmp_path) -> None:
     monkeypatch.setenv("JIRA_API_TOKEN", "token")
-    write_settings_toml(
-        Path.cwd(),
-        **{"jira.ca_bundle": "/etc/ssl/certs/company-ca.pem"},
-    )
-
-    settings = Settings.from_sources()
-
-    assert settings.jira_ca_bundle == "/etc/ssl/certs/company-ca.pem"
+    ca = tmp_path / "company-ca.pem"
+    ca.touch()
+    write_settings_toml(Path.cwd(), **{"jira.ca_bundle": ca.as_posix()})
+    assert Settings.from_sources().jira_ca_bundle == str(ca)
 
 
 def test_settings_reads_parent_field(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -357,7 +357,7 @@ def test_settings_reads_excluded_issue_keys(
     assert settings.excluded_issue_keys == frozenset({"abc-1", "def-2"})
 
 
-def test_load_env_uses_standard_dotenv_syntax(
+def test_settings_uses_standard_dotenv_syntax_without_mutating_environment(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # The .env file is now only used for secret values. We test that quoting and
@@ -378,10 +378,9 @@ def test_load_env_uses_standard_dotenv_syntax(
     for name in ("JIRA_API_TOKEN", "JIRA_OTHER_SECRET"):
         monkeypatch.delenv(name, raising=False)
 
-    load_env(str(env_file))
-
-    assert os.environ["JIRA_API_TOKEN"] == "token with spaces"
-    assert os.environ["JIRA_OTHER_SECRET"] == "very-secret"
+    assert Settings.from_sources().jira_api_token == "token with spaces"
+    assert "JIRA_API_TOKEN" not in os.environ
+    assert "JIRA_OTHER_SECRET" not in os.environ
 
 
 @pytest.mark.parametrize(
@@ -424,9 +423,7 @@ def test_review_closure_thresholds_defaults_and_overrides(tmp_path, monkeypatch)
 
 def test_missing_token_is_reported_before_loading_credentials(monkeypatch):
     monkeypatch.delenv("JIRA_API_TOKEN", raising=False)
-    with pytest.raises(
-        ValueError, match="Missing environment variables: JIRA_API_TOKEN"
-    ):
+    with pytest.raises(ValueError, match="Missing Jira API token"):
         Settings.from_sources()
 
 
@@ -439,7 +436,7 @@ def test_missing_configuration_explains_required_jira_url(monkeypatch, configura
     else:
         path.unlink()
     with pytest.raises(
-        ValueError, match=r"BASE_URL is required in the \[jira\] section"
+        ValueError, match=r"jira\.base_url is required|Configuration not found"
     ):
         Settings.from_sources()
 
@@ -491,3 +488,180 @@ def test_missing_log_level_keeps_partial_report_warnings_visible(monkeypatch):
     monkeypatch.setenv("JIRA_API_TOKEN", "test")
     Path("settings.toml").write_text('[jira]\nbase_url = "https://jira.test"\n')
     assert Settings.from_sources().log_level == "warning"
+
+
+def test_profiles_follow_priority_without_merging_dotenv(monkeypatch, tmp_path):
+    profile = tmp_path / "profile"
+    profile.mkdir()
+    (profile / "setting.toml").write_text(
+        '[jira]\nbase_url = "https://profile.test"\napi_token = "profile-toml"\n'
+    )
+    Path(".env").write_text("JIRA_API_TOKEN=historical-only\n")
+    assert Settings.from_sources().jira_api_token == "profile-toml"
+
+    preferred = profile / "settings.toml"
+    preferred.write_text('[jira]\nbase_url = "https://preferred.test"\n')
+    with pytest.raises(ConfigurationError, match="Missing Jira API token"):
+        Settings.from_sources()
+    (profile / ".env").write_text("JIRA_API_TOKEN=preferred-dotenv\n")
+    assert Settings.from_sources().jira_base_url == "https://preferred.test"
+    assert Settings.from_sources().jira_api_token == "preferred-dotenv"
+
+    selected = tmp_path / "external.toml"
+    selected.write_text('[jira]\nbase_url = "https://external.test"\n')
+    monkeypatch.setenv("RESPRINT_CONFIG", str(selected))
+    assert Settings.from_sources().jira_api_token == "historical-only"
+    assert Settings.from_sources().jira_base_url == "https://external.test"
+    assert Settings.from_sources(preferred).jira_api_token == "preferred-dotenv"
+
+    monkeypatch.setenv("RESPRINT_CONFIG", "")
+    with pytest.raises(ConfigurationError, match="RESPRINT_CONFIG"):
+        Settings.from_sources()
+    assert Settings.from_sources(preferred).jira_base_url == "https://preferred.test"
+
+
+def test_invalid_profile_and_dotenv_do_not_fall_back(tmp_path, caplog):
+    profile = tmp_path / "profile"
+    profile.mkdir()
+    (profile / "settings.toml").write_text('[jira]\napi_token = "fictional-sentinel')
+    (profile / "setting.toml").write_text(
+        '[jira]\nbase_url = "https://valid.test"\napi_token = "valid"\n'
+    )
+    with pytest.raises(ConfigurationError, match="Invalid TOML") as error:
+        Settings.from_sources()
+    assert "fictional-sentinel" not in str(error.value)
+    assert "fictional-sentinel" not in caplog.text
+
+    (profile / "settings.toml").unlink()
+    (profile / ".env").write_text('JIRA_API_TOKEN="fictional-sentinel')
+    with pytest.raises(ConfigurationError, match="Invalid dotenv") as error:
+        Settings.from_sources()
+    assert "fictional-sentinel" not in str(error.value)
+
+
+def test_secrets_are_independent_and_prioritized(monkeypatch):
+    Path("settings.toml").write_text(
+        '[jira]\nbase_url = "https://jira.test"\napi_token = "jira-toml"\n'
+        '[phorge]\nenabled = true\nbase_url = "https://phorge.test"\n'
+        'jira_fields = ["customfield_1"]\napi_token = "phorge-toml"\n'
+    )
+    settings = Settings.from_sources()
+    assert settings.reviews_enabled
+    assert (settings.jira_api_token, settings.phorge_api_token) == (
+        "jira-toml",
+        "phorge-toml",
+    )
+    assert "jira-toml" not in repr(settings)
+    assert "phorge-toml" not in repr(settings)
+
+    Path(".env").write_text(
+        "PREFIX=dotenv\nJIRA_API_TOKEN=${PREFIX}-jira\n"
+        "export PHORGE_API_TOKEN=${PREFIX}-phorge # comment\n"
+    )
+    monkeypatch.setenv("PREFIX", "process")
+    settings = Settings.from_sources()
+    assert (settings.jira_api_token, settings.phorge_api_token) == (
+        "process-jira",
+        "process-phorge",
+    )
+    monkeypatch.setenv("JIRA_API_TOKEN", "jira-environment")
+    monkeypatch.setenv("PHORGE_API_TOKEN", "")
+    settings = Settings.from_sources()
+    assert settings.jira_api_token == "jira-environment"
+    assert settings.phorge_api_token is None
+    assert not settings.reviews_enabled
+
+    monkeypatch.setenv("JIRA_API_TOKEN", "")
+    with pytest.raises(ConfigurationError, match="Missing Jira API token"):
+        Settings.from_sources()
+    monkeypatch.setenv("JIRA_API_TOKEN", "invalid-secret\nvalue")
+    with pytest.raises(ConfigurationError, match="Invalid API token") as error:
+        Settings.from_sources()
+    assert "invalid-secret" not in str(error.value)
+
+    monkeypatch.delenv("JIRA_API_TOKEN")
+    monkeypatch.setenv("PYTHON_DOTENV_DISABLED", "yes")
+    assert Settings.from_sources().jira_api_token == "jira-toml"
+
+
+def test_relative_ca_files_follow_selected_profile(tmp_path):
+    profile = tmp_path / "profile"
+    profile.mkdir()
+    bundle = profile / "bundle.pem"
+    settings_file = profile / "settings.toml"
+    settings_file.write_text(
+        '[jira]\nbase_url = "https://jira.test"\napi_token = "dummy"\n'
+        'ca_bundle = "bundle.pem"\n[phorge]\nca_bundle = "bundle.pem"\n'
+    )
+    Path("bundle.pem").touch()
+    with pytest.raises(ConfigurationError, match="jira.ca_bundle"):
+        Settings.from_sources()
+    bundle.mkdir()
+    with pytest.raises(ConfigurationError, match="jira.ca_bundle"):
+        Settings.from_sources()
+    bundle.rmdir()
+    bundle.touch()
+    settings = Settings.from_sources()
+    assert Path(settings.jira_ca_bundle) == Path(settings.phorge_ca_bundle) == bundle
+
+
+@pytest.mark.parametrize(
+    "configuration, key",
+    [
+        ("jira = 1", "[jira]"),
+        ('[jira]\nbase_url = ""', "jira.base_url"),
+        ('[jira]\nbase_url = "https://u:fictional-token@jira.test"', "jira.base_url"),
+        ('[jira]\nbase_url = "https://jira.test:invalid"', "jira.base_url"),
+        (
+            '[jira]\nbase_url = "https://jira.test/?token=fictional-token"',
+            "jira.base_url",
+        ),
+        ('[jira]\nbase_url = "file:///tmp/jira"', "jira.base_url"),
+        ("[jira]\nbase_url = 12", "jira.base_url"),
+        (
+            '[jira]\nbase_url = "https://jira.test"\napi_token = false',
+            "Invalid API token",
+        ),
+        (
+            '[jira]\nbase_url = "https://jira.test"\napi_token = "ok"\n'
+            "[resprint]\nmin_seconds = -1",
+            "resprint.min_seconds",
+        ),
+        (
+            '[jira]\nbase_url = "https://jira.test"\napi_token = "ok"\n'
+            "[resprint]\njira_issue_request_timeout = nan",
+            "JIRA_ISSUE_REQUEST_TIMEOUT",
+        ),
+    ],
+)
+def test_invalid_settings_are_safe_to_display(configuration, key):
+    Path("settings.toml").write_text(configuration)
+    with pytest.raises(ConfigurationError) as error:
+        Settings.from_sources()
+    assert key in str(error.value)
+    assert "fictional-token" not in str(error.value)
+
+
+def test_unreadable_ca_and_profile_fail_safely(tmp_path, monkeypatch):
+    bundle = tmp_path / "custom.pem"
+    bundle.touch()
+    profile = tmp_path / "settings.toml"
+    profile.write_text(
+        '[jira]\nbase_url = "https://jira.test"\napi_token = "safe-fake"\n'
+        'ca_bundle = "custom.pem"\n'
+    )
+    original = Path.open
+    deny = bundle
+
+    def open_path(path, *args, **kwargs):
+        if path == deny:
+            raise PermissionError("fictional-private-file-details")
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", open_path)
+    with pytest.raises(ConfigurationError, match="jira.ca_bundle"):
+        Settings.from_sources(profile)
+    deny = profile
+    with pytest.raises(ConfigurationError, match="Cannot read configuration") as error:
+        Settings.from_sources(profile)
+    assert "fictional-private-file-details" not in str(error.value)

@@ -4,8 +4,10 @@
 
 ## Enable the integration
 
-Set `PHORGE_API_TOKEN` in your environment or `.env`, then configure
-`settings.toml`:
+Set `PHORGE_API_TOKEN` in your environment or in the `.env` next to the
+profile. You can also add `api_token` to `[phorge]`. See the token priority
+and file permissions in the [configuration guide](configuration.md).
+Configure the canonical HTTPS URL in `settings.toml`:
 
 ```toml
 [phorge]

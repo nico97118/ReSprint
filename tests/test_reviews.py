@@ -170,11 +170,14 @@ def test_client_posts_unique_requested_ids_and_normalizes_states(monkeypatch):
     def post(url, **kwargs):
         if url.endswith("/api/differential.revision.search"):
             return SimpleNamespace(
-                raise_for_status=lambda: None, json=lambda: {"result": {"data": []}}
+                status_code=200,
+                raise_for_status=lambda: None,
+                json=lambda: {"result": {"data": []}},
             )
         assert url.endswith("/api/differential.query")
         assert kwargs["data"]["ids[0]"] == 12
         return SimpleNamespace(
+            status_code=200,
             raise_for_status=lambda: None,
             json=lambda: {"result": [{"id": "12", "status": "2", "title": "Accepted"}]},
         )
@@ -234,7 +237,9 @@ def test_report_only_calls_phorge_query_and_search_endpoints(monkeypatch):
             }
         else:
             raise AssertionError(f"Unexpected Phorge endpoint: {url}")
-        return SimpleNamespace(raise_for_status=lambda: None, json=lambda: payload)
+        return SimpleNamespace(
+            status_code=200, raise_for_status=lambda: None, json=lambda: payload
+        )
 
     monkeypatch.setattr(requests.Session, "request", request)
     result = load_reviews(settings(), [issue("A-1", 12), issue("A-2", 12)])
@@ -318,6 +323,7 @@ def test_two_approvals_require_change_requests_to_be_resolved(monkeypatch, decis
 def test_conduit_error_is_reported_without_response_secrets(monkeypatch):
     def request(session, method, url, **kwargs):
         return SimpleNamespace(
+            status_code=200,
             raise_for_status=lambda: None,
             json=lambda: {
                 "result": None,
