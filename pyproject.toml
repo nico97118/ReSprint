@@ -58,5 +58,33 @@ server = ["gunicorn>=27.0.1"]
 resprint = "resprint.cli:main"
 
 [build-system]
-requires = ["hatchling"]
+# 1.32.3 and later preserve the raw version spelling in core metadata.
+requires = ["hatchling==1.30.1"]
 build-backend = "hatchling.build"
+
+[tool.hatch.build]
+include = [
+    "/src/resprint/**/*.py",
+    "/src/resprint/frontend/templates/**/*.html",
+    "/src/resprint/frontend/static/**/*.css",
+    "/src/resprint/frontend/static/**/*.js",
+    "/src/resprint/frontend/static/**/*.svg",
+    "/src/resprint/frontend/static/vendor/chartjs/chart.umd.js.map",
+    "/src/resprint/frontend/static/vendor/chartjs/LICENSE.md",
+    "/src/resprint/frontend/static/vendor/mdi/LICENSE",
+    "/src/resprint/frontend/static/vendor/mdi/fonts/materialdesignicons-webfont.eot",
+    "/src/resprint/frontend/static/vendor/mdi/fonts/materialdesignicons-webfont.ttf",
+    "/src/resprint/frontend/static/vendor/mdi/fonts/materialdesignicons-webfont.woff",
+    "/src/resprint/frontend/static/vendor/mdi/fonts/materialdesignicons-webfont.woff2",
+    "/.env.example",
+    "/AUTHORS.md",
+    "/LICENSE",
+    "/NOTICE",
+    "/README.md",
+    "/settings.toml.example",
+]
+exclude = ["/src/**/.env.*", "**/__pycache__"]
+
+[tool.hatch.build.targets.wheel]
+only-include = ["src/resprint"]
+sources = ["src"]

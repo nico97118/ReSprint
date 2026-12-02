@@ -1,8 +1,12 @@
+import importlib.metadata
+import runpy
 from datetime import date
+from pathlib import Path
 
 import pytest
 import requests
 
+import resprint
 from resprint.cli import _build_parser, _validate_args, main
 from resprint.config import Settings
 from resprint.report import _resolve_sprint
@@ -11,6 +15,28 @@ from resprint.report import _resolve_sprint
 class UnusedJiraClient:
     def get_sprint(self, sprint_id: int) -> None:
         raise AssertionError(f"Unexpected agile sprint lookup for {sprint_id}")
+
+
+def test_version_does_not_load_configuration(capsys, monkeypatch, tmp_path) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "settings.toml").write_text("invalid TOML", encoding="utf-8")
+
+    with pytest.raises(SystemExit) as exc_info:
+        main(["--version"])
+
+    assert exc_info.value.code == 0
+    captured = capsys.readouterr()
+    assert captured.out == f"ReSprint {resprint.__version__}\n"
+    assert captured.err == ""
+
+
+def test_version_from_uninstalled_sources(monkeypatch) -> None:
+    def missing_metadata(name):
+        raise importlib.metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(importlib.metadata, "version", missing_metadata)
+    namespace = runpy.run_path(str(Path(resprint.__file__)))
+    assert namespace["__version__"] == "uninstalled"
 
 
 def test_resolve_sprint_uses_cli_dates_without_agile_lookup() -> None:

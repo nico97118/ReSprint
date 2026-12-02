@@ -66,6 +66,22 @@ Commit generated assets with their source changes. `npm run vendor` refreshes
 third-party assets; `npm run minify` regenerates application assets. CI checks
 minified-file consistency without modifying the repository.
 
+## Python distributions
+
+The release workflow builds from an archive of the candidate commit. The
+Hatchling file selection in [pyproject.toml](pyproject.toml) defines the wheel
+payload and the source distribution adds the readme, notices and configuration
+examples. Keep local configuration, private certificates and exports outside
+`src/resprint`. When adding a new type of bundled resource, update the build
+patterns and qualify the resulting archives with
+[`scripts/qualify-distributions.py`](scripts/qualify-distributions.py).
+Recheck prerelease metadata when updating Hatchling. Release Please writes
+SemVer versions and the build must emit canonical PEP 440 versions.
+
+`resprint --version` and the web footer use the installed package metadata.
+When running directly from source without metadata, the version reads
+`uninstalled`. Use `uv sync --locked` for the installed development version.
+
 ## Git hooks and pull requests
 
 ```bash

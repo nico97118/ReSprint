@@ -8,6 +8,7 @@ from time import perf_counter
 
 import requests
 
+from resprint import __version__
 from resprint.config import Settings
 from resprint.exporters.json import render_json
 from resprint.exporters.markdown import render_markdown
@@ -123,6 +124,9 @@ def _build_parser() -> argparse.ArgumentParser:
             "Prepare a Jira sprint review by listing unfinished issues with "
             "Tempo time spent during the sprint."
         )
+    )
+    parser.add_argument(
+        "--version", action="version", version=f"ReSprint {__version__}"
     )
     parser.add_argument(
         "--sprint-id",
