@@ -82,9 +82,10 @@ project_key = "ABC"
 rest_api_version = "2"
 ```
 
-Run commands from the repository root: configuration is read from the current
-working directory. Keep credentials in `.env` or environment variables; both
-`.env` and `settings.toml` are excluded from Git.
+When using these files in the repository root, keep running commands there or
+pass `--config /path/to/settings.toml`. ReSprint also supports a user profile
+outside the checkout. See the configuration guide for profile paths and
+credentials. The repository excludes both `.env` and `settings.toml` from Git.
 
 See [configuration](docs/configuration.md) for all settings, custom certificate
 authorities and optional Phorge credentials. For a container deployment, follow
@@ -95,7 +96,7 @@ the [Docker guide](docs/deployment.md).
 ### Web interface
 
 ```bash
-uv run --locked --no-dev resprint --serve
+uv run --locked --no-dev resprint
 ```
 
 Open [localhost:5000](http://127.0.0.1:5000/). Select a board and sprint, or enter a

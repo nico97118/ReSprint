@@ -211,7 +211,7 @@ def test_repository_lookup_stops_repeated_cursor(client, monkeypatch):
 def test_conduit_errors_expose_only_sanitized_codes(
     client, monkeypatch, error_code, expected
 ):
-    response = Mock()
+    response = Mock(status_code=200)
     response.json.return_value = {"error_code": error_code, "error_info": "secret body"}
     post = Mock(return_value=response)
     monkeypatch.setattr(client.session, "post", post)
@@ -224,6 +224,7 @@ def test_conduit_errors_expose_only_sanitized_codes(
         data={"api.token": "test-token", "ids[0]": 1},
         headers={"Content-Type": "application/x-www-form-urlencoded"},
         timeout=4,
+        allow_redirects=False,
     )
 
 
@@ -246,3 +247,14 @@ def test_absent_or_malformed_attachment_envelope_preserves_base_review(
     assert status.state == "open"
     assert status.reviewers is None
     assert status.ready_to_close is None
+
+
+def test_conduit_token_is_not_forwarded_on_redirect(client, monkeypatch):
+    response = requests.Response()
+    response.status_code = 307
+    post = Mock(return_value=response)
+    monkeypatch.setattr(client.session, "post", post)
+    with pytest.raises(requests.HTTPError, match="redirect refused"):
+        client.query_revisions((1,))
+    assert post.call_count == 1
+    assert post.call_args.kwargs["allow_redirects"] is False

@@ -283,11 +283,21 @@ class PhorgeClient:
             data=data,
             headers={"Content-Type": "application/x-www-form-urlencoded"},
             timeout=self.request_timeout,
+            # A redirect can resend the Conduit token carried in the POST body.
+            allow_redirects=False,
         )
+        if 300 <= response.status_code < 400:
+            raise requests.HTTPError(
+                "Phorge API redirect refused; configure its canonical URL.",
+                response=response,
+            )
         response.raise_for_status()
         payload = response.json()
         if isinstance(payload, dict) and payload.get("error_code"):
-            raise PhorgeAPIError(payload["error_code"])
+            code = payload["error_code"]
+            if isinstance(code, str) and self.api_token in code:
+                code = None
+            raise PhorgeAPIError(code)
         return payload
 
 

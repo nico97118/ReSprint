@@ -104,7 +104,7 @@ def test_client_debug_logs_never_include_credentials_or_query_values(
     secret = "credential-that-must-stay-private"
     with caplog.at_level(logging.DEBUG, logger="resprint"):
         client = clients[client_name](f"https://user:{secret}@service.test", secret)
-        response = Mock()
+        response = Mock(status_code=200)
         response.json.return_value = {"ok": True}
         if client_name == "phorge":
             monkeypatch.setattr(client.session, "post", Mock(return_value=response))

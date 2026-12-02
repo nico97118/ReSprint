@@ -91,7 +91,7 @@ def test_resolve_sprint_requires_start_and_end_together() -> None:
 
 def test_cli_requires_sprint_id_outside_serve() -> None:
     with pytest.raises(SystemExit) as exc_info:
-        main([])
+        main(["--format", "json"])
 
     assert exc_info.value.code == 2
 
@@ -145,9 +145,8 @@ def test_cli_accepts_repeated_tempo_workers() -> None:
     assert args.tempo_worker == ["alice.tempo", "bob.tempo"]
 
 
-def test_cli_serve_does_not_require_sprint_id(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+@pytest.mark.parametrize("arguments", [[], ["--serve"], ["--port", "5000"]])
+def test_cli_serve_does_not_require_sprint_id(monkeypatch, arguments) -> None:
     settings = Settings(
         jira_base_url="https://jira.example.test",
         jira_api_token="token",
@@ -160,24 +159,17 @@ def test_cli_serve_does_not_require_sprint_id(
         log_level="error",
         ignored_changelog_fields=frozenset({"worklogid", "timeestimate", "timespent"}),
     )
-    run_calls: list[dict[str, object]] = []
+    run_calls = []
 
-    class FakeApp:
-        def run(self, **kwargs: object) -> None:
-            run_calls.append(kwargs)
+    def serve(loaded, host, port):
+        run_calls.append((loaded, host, port))
+        return 0
 
-    monkeypatch.setattr("resprint.cli.Settings.from_sources", lambda: settings)
-    monkeypatch.setattr("resprint.cli.create_app", lambda _settings: FakeApp())
+    monkeypatch.setattr("resprint.cli.Settings.from_sources", lambda _config: settings)
+    monkeypatch.setattr("resprint.cli.run_local_server", serve)
 
-    assert main(["--serve"]) == 0
-    assert run_calls == [
-        {
-            "host": "127.0.0.1",
-            "port": 5000,
-            "debug": False,
-            "use_reloader": False,
-        }
-    ]
+    assert main(arguments) == 0
+    assert run_calls == [(settings, "127.0.0.1", 5000)]
 
 
 def test_cli_logs_request_errors_with_clean_summary(
@@ -202,7 +194,7 @@ def test_cli_logs_request_errors_with_clean_summary(
     def build_report(*args: object, **kwargs: object) -> object:
         raise requests.HTTPError("Gateway timeout", response=response)
 
-    monkeypatch.setattr("resprint.cli.Settings.from_sources", lambda: settings)
+    monkeypatch.setattr("resprint.cli.Settings.from_sources", lambda _config: settings)
     monkeypatch.setattr("resprint.cli.build_report", build_report)
 
     exit_code = main(["--sprint-id", "456", "--tempo-worker", "alice"])
@@ -246,7 +238,7 @@ def test_cli_exports_real_report_to_stdout_or_utf8_file(
         calls.append((settings_arg, kwargs))
         return context
 
-    monkeypatch.setattr("resprint.cli.Settings.from_sources", lambda: settings)
+    monkeypatch.setattr("resprint.cli.Settings.from_sources", lambda _config: settings)
     monkeypatch.setattr("resprint.cli.build_report", build)
     destination = tmp_path / "rapport.txt"
     args = ["--sprint-id", "456", "--tempo-worker", "alice", "--format", output_format]
@@ -270,7 +262,7 @@ def test_cli_exports_real_report_to_stdout_or_utf8_file(
 
 
 def test_cli_configuration_failure_returns_actionable_error(monkeypatch, capsys):
-    def invalid_settings():
+    def invalid_settings(_config):
         raise ValueError("Missing JIRA_API_TOKEN")
 
     monkeypatch.setattr("resprint.cli.Settings.from_sources", invalid_settings)
@@ -290,7 +282,7 @@ def test_cli_output_failure_is_one_error_and_never_logs_completion(
 
     settings = SimpleNamespace(language=current_language(), log_level="info")
     context = SimpleNamespace(review=None, sprint=None, jql=None, code_reviews=None)
-    monkeypatch.setattr("resprint.cli.Settings.from_sources", lambda: settings)
+    monkeypatch.setattr("resprint.cli.Settings.from_sources", lambda _config: settings)
     monkeypatch.setattr("resprint.cli.build_report", lambda *a, **kw: context)
     monkeypatch.setattr("resprint.cli.render_json", lambda *a: "{}")
     with caplog.at_level("INFO", logger="resprint"):

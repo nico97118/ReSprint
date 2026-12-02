@@ -1,13 +1,16 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import date
 from importlib.resources import files
 from time import perf_counter
+from urllib.parse import urlsplit
 
 import requests
-from flask import Flask, Response, g, request, send_from_directory
+from flask import Flask, Response, abort, g, request, send_from_directory
+from werkzeug.local import LocalProxy
 
 from resprint.config import Settings
 from resprint.frontend.i18n import configure_language, t
@@ -28,8 +31,8 @@ from resprint.frontend.utils.table import (
 from resprint.frontend.utils.templates import render_template
 from resprint.helpers.jira import JiraClient
 from resprint.helpers.tempo import TempoTeamWorklogClient
-from resprint.http import log_request_error
-from resprint.logging import get_logger
+from resprint.http import log_request_error, request_error_summary
+from resprint.logging import get_logger, log_failure
 from resprint.models import Board, Sprint, TempoTeam, TempoTeamMember
 from resprint.report import (
     ReportContext,
@@ -79,31 +82,71 @@ class ScopeIssueSummary:
     issue_types: tuple[ScopeIssueTypeCount, ...]
 
 
+class ReSprintApp(Flask):
+    def log_exception(self, exc_info):
+        if exc := exc_info[1]:
+            log_failure(logger, "error", "Unhandled web request failure", exc)
+
+
 def create_app(
     settings: Settings,
     jira_client: JiraClient | None = None,
     tempo_client: TempoTeamWorklogClient | None = None,
     build_report_func: BuildReport = build_report,
+    *,
+    local_hosts: Sequence[str] | None = None,
 ) -> Flask:
     logger.info("Creating Flask application")
     configure_language(settings.language)
-    app = Flask(__name__)
-    jira = jira_client or create_jira_client(
-        settings,
-        request_timeout=_HOME_JIRA_REQUEST_TIMEOUT_SECONDS,
-    )
-    tempo = tempo_client or TempoTeamWorklogClient(
-        settings.jira_base_url,
-        settings.jira_api_token,
-        settings.jira_ca_bundle,
-    )
+    app = ReSprintApp(__name__)
+
+    def new_jira():
+        return create_jira_client(
+            settings, request_timeout=_HOME_JIRA_REQUEST_TIMEOUT_SECONDS
+        )
+
+    def new_tempo():
+        return TempoTeamWorklogClient(
+            settings.jira_base_url, settings.jira_api_token, settings.jira_ca_bundle
+        )
+
+    if local_hosts is None:
+        jira = jira_client or new_jira()
+        tempo = tempo_client or new_tempo()
+    else:
+        app.config["TRUSTED_HOSTS"] = list(local_hosts)
+
+        def request_client(key, factory):
+            if key not in g:
+                client = factory()
+                g.client_sessions.callback(client.session.close)
+                setattr(g, key, client)
+            return getattr(g, key)
+
+        # Waitress runs requests on multiple threads. Never share a Session.
+        jira = jira_client or LocalProxy(lambda: request_client("jira", new_jira))
+        tempo = tempo_client or LocalProxy(lambda: request_client("tempo", new_tempo))
+
+        @app.teardown_request
+        def close_local_sessions(_error):
+            if sessions := g.pop("client_sessions", None):
+                sessions.close()
 
     @app.before_request
     def start_request_log() -> None:
         g.request_started = perf_counter()
+        if local_hosts is not None:
+            _require_local_browser_request()
+            g.client_sessions = ExitStack()
 
     @app.after_request
     def finish_request_log(response: Response) -> Response:
+        if request.endpoint in {"index", "participants", "report"}:
+            response.cache_control.no_store = True
+            response.headers["Referrer-Policy"] = "no-referrer"
+        if local_hosts is not None:
+            response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
+            response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
         level = (
             "info"
             if request.endpoint in {"index", "participants", "report"}
@@ -141,7 +184,7 @@ def create_app(
             )
             return _render_report_error(
                 t("home.jira_unreachable.title"),
-                t("home.jira_unreachable.message", message=exc),
+                t("home.jira_unreachable.message", message=request_error_summary(exc)),
                 502,
             )
         boards, board_error = _load_boards(jira, settings.jira_project_key)
@@ -205,12 +248,6 @@ def create_app(
         try:
             selected_tempo_team_id = _optional_int(request.args.get("tempo_team_id"))
             scope = _report_scope_from_query(jira, request.args)
-        except ValueError as exc:
-            return _render_report_error(
-                t("report.invalid_params.title"),
-                t("report.invalid_params.message", message=exc),
-                400,
-            )
         except requests.RequestException as exc:
             log_request_error(
                 logger,
@@ -220,8 +257,14 @@ def create_app(
             )
             return _render_report_error(
                 t("report.external_error.title"),
-                t("report.external_error.message", message=exc),
+                t("report.external_error.message", message=request_error_summary(exc)),
                 502,
+            )
+        except ValueError as exc:
+            return _render_report_error(
+                t("report.invalid_params.title"),
+                t("report.invalid_params.message", message=exc),
+                400,
             )
 
         issue_summary = _safe_scope_issue_summary(jira, request.args)
@@ -270,12 +313,6 @@ def create_app(
                 code_reviews=context.code_reviews,
                 hours_per_day=settings.hours_per_day,
             )
-        except ValueError as exc:
-            return _render_report_error(
-                t("report.invalid_params.title"),
-                t("report.invalid_params.message", message=exc),
-                400,
-            )
         except requests.RequestException as exc:
             log_request_error(
                 logger,
@@ -285,11 +322,34 @@ def create_app(
             )
             return _render_report_error(
                 t("report.external_error.title"),
-                t("report.external_error.message", message=exc),
+                t("report.external_error.message", message=request_error_summary(exc)),
                 502,
+            )
+        except ValueError as exc:
+            return _render_report_error(
+                t("report.invalid_params.title"),
+                t("report.invalid_params.message", message=exc),
+                400,
             )
 
     return app
+
+
+def _require_local_browser_request() -> None:
+    # Validate Host before any route can reach Jira, including for URLs with no route.
+    origin = f"{request.scheme}://{request.host}"
+    if request.headers.get("Sec-Fetch-Site") in {"cross-site", "same-site"}:
+        abort(403)
+    supplied_origin = request.headers.get("Origin")
+    if supplied_origin is not None and supplied_origin != origin:
+        abort(403)
+    if referer := request.headers.get("Referer"):
+        try:
+            parsed = urlsplit(referer)
+        except ValueError:
+            abort(403)
+        if f"{parsed.scheme}://{parsed.netloc}" != origin:
+            abort(403)
 
 
 def _load_boards(
