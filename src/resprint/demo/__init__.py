@@ -6,11 +6,9 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from types import FrameType
 
-from werkzeug.serving import make_server
-
 from resprint.config import Settings
 from resprint.demo.data import REVIEW_FIELD, TOKEN
-from resprint.demo.server import serve_fixture
+from resprint.demo.server import make_loopback_server, serve_fixture
 from resprint.frontend.app import create_app
 from resprint.logging import configure_logging, get_logger, log_failure
 
@@ -73,7 +71,7 @@ def run_demo(web_port: int) -> int:
         with demo_services() as settings:
             configure_logging(settings.log_level)
             app = create_app(settings)
-            server = make_server("127.0.0.1", web_port, app, threaded=True)
+            server = make_loopback_server(app, web_port)
             logger.info("Demo server ready port=%s", web_port)
             try:
                 print(
