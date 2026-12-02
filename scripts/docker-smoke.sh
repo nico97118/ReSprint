@@ -27,39 +27,82 @@ trap cleanup EXIT
 chmod 755 "$scratch"
 cat > "$scratch/settings.toml" <<'TOML'
 [jira]
-base_url = "http://jira:8000"
+base_url = "https://jira:8000"
 project_key = "ABC"
+ca_bundle = "fixture-ca.pem"
 [resprint]
 hours_per_day = 7.5
 out_of_sprint_analysis = true
 [phorge]
 enabled = true
 jira_fields = ["customfield_reviews"]
-base_url = "http://phorge:8000"
+base_url = "https://phorge:8000"
+ca_bundle = "/app/fixture-ca.pem"
 TOML
 chmod 644 "$scratch/settings.toml"
 
+cat > "$scratch/openssl.cnf" <<'CONF'
+[req]
+prompt = no
+distinguished_name = subject
+x509_extensions = extensions
+[subject]
+CN = ReSprint smoke fixture
+[extensions]
+subjectAltName = DNS:jira,DNS:phorge
+basicConstraints = critical,CA:true
+keyUsage = critical,digitalSignature,keyEncipherment,keyCertSign
+CONF
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+  -config "$scratch/openssl.cnf" -keyout "$scratch/fixture-key.pem" \
+  -out "$scratch/fixture-ca.pem" >/dev/null 2>&1
+chmod 644 "$scratch/fixture-key.pem" "$scratch/fixture-ca.pem"
+
 docker run --rm "$image" resprint --help > "$scratch/help.txt"
 grep -Fq -- '--demo' "$scratch/help.txt"
-test "$(docker run --rm "$image" python -c 'import os; print(os.getuid())')" = 10001
+docker run --rm "$image" python -c '
+import os
+from pathlib import Path
+assert os.getuid() == 10001
+assert not any(Path("/app", name).exists() for name in
+               (".env", "settings.toml", "setting.toml", "profile.toml", "fixture-ca.pem", "fixture-key.pem"))
+assert not {"JIRA_API_TOKEN", "PHORGE_API_TOKEN"} & os.environ.keys()
+'
 
 docker network create "$network" >/dev/null
-jira=$(docker run -d --network "$network" --network-alias jira --no-healthcheck \
-  "$image" python -m resprint.demo.mock_jira --host 0.0.0.0)
-phorge=$(docker run -d --network "$network" --network-alias phorge --no-healthcheck \
-  "$image" python -m resprint.demo.mock_phorge --host 0.0.0.0)
+fixture_server='
+import importlib, sys
+from werkzeug.serving import run_simple
+fixture = sys.argv[1]
+module = importlib.import_module(f"resprint.demo.mock_{fixture}")
+app = getattr(module, f"create_mock_{fixture}")()
+run_simple("0.0.0.0", 8000, app, threaded=True,
+           ssl_context=("/fixtures/ca.pem", "/fixtures/key.pem"))
+'
+
+for fixture in jira phorge; do
+  id=$(docker run -d --network "$network" --no-healthcheck --network-alias "$fixture" \
+    --mount "type=bind,source=$scratch/fixture-ca.pem,target=/fixtures/ca.pem,readonly" \
+    --mount "type=bind,source=$scratch/fixture-key.pem,target=/fixtures/key.pem,readonly" \
+    "$image" python -c "$fixture_server" "$fixture")
+  if [[ "$fixture" == jira ]]; then jira=$id; else phorge=$id; fi
+done
 
 # Wait for fixtures before asking the packaged application to generate a report.
-docker run --rm -i --network "$network" "$image" python - <<'PY'
+docker run --rm -i --network "$network" \
+  --mount "type=bind,source=$scratch/fixture-ca.pem,target=/fixtures/ca.pem,readonly" \
+  "$image" python - <<'PY'
+import ssl
 import time
 import urllib.error
 import urllib.request
 
+context = ssl.create_default_context(cafile='/fixtures/ca.pem')
 for name in ('jira', 'phorge'):
     deadline = time.monotonic() + 20
     while True:
         try:
-            with urllib.request.urlopen(f'http://{name}:8000/healthz', timeout=1) as response:
+            with urllib.request.urlopen(f'https://{name}:8000/healthz', context=context, timeout=1) as response:
                 assert response.read() == b'ok'
             break
         except (OSError, urllib.error.URLError):
@@ -73,8 +116,10 @@ runtime_args=(
   --env JIRA_API_TOKEN=resprint-demo
   --env PHORGE_API_TOKEN=resprint-demo
   --mount "type=bind,source=$scratch/settings.toml,target=/app/settings.toml,readonly"
+  --mount "type=bind,source=$scratch/fixture-ca.pem,target=/app/fixture-ca.pem,readonly"
 )
-container=$(docker run -d "${runtime_args[@]}" --publish 127.0.0.1::5000 "$image")
+container=$(docker run -d "${runtime_args[@]}" --health-interval 1s \
+  --publish 127.0.0.1::5000 "$image")
 url="http://$(docker port "$container" 5000/tcp)"
 python3 - "$url" <<'PY'
 import json
@@ -139,8 +184,12 @@ assert reviews[109]['state'] == 'unknown'
 assert 110 not in reviews
 PY
 
-docker exec "$container" python -c \
-  "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/healthz', timeout=3).close()"
+for (( attempt=0; attempt<20; attempt++ )); do
+  health=$(docker inspect --format '{{.State.Health.Status}}' "$container")
+  if [[ "$health" == healthy ]]; then break; fi
+  sleep 1
+done
+test "$health" = healthy
 docker run --rm "${runtime_args[@]}" "$image" \
   resprint --sprint-id 456 --tempo-team-id 42 --format json > "$scratch/report.json"
 python3 - "$scratch/report.json" <<'PY'
@@ -153,4 +202,57 @@ assert len(report['completed']) == 4
 assert len(report['code_reviews']['items']) == 8
 assert report['code_reviews']['counts']['unknown'] == 1
 PY
-echo "Docker smoke test passed: non-root runtime, assets, Jira/Tempo/Phorge web report and CLI export."
+docker stop --time 10 "$container" >/dev/null
+test "$(docker inspect --format '{{.State.ExitCode}}' "$container")" = 0
+docker rm "$container" >/dev/null
+container=
+
+# Recreate Gunicorn with the same CA and an explicit, read-only TOML.
+python3 - "$scratch" <<'PY'
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+configuration = (root / "settings.toml").read_text()
+for section in ("jira", "phorge"):
+    header = f"[{section}]\n"
+    configuration = configuration.replace(header, header + 'api_token = "resprint-demo"\n')
+(root / "profile.toml").write_text(configuration)
+PY
+chmod 644 "$scratch/profile.toml"
+cp "$scratch/profile.toml" "$scratch/profile.before"
+cp "$scratch/fixture-ca.pem" "$scratch/ca.before"
+for attempt in initial replacement; do
+  echo "Checking the $attempt container with the same mounted profile and CA"
+  container=$(docker run -d --network "$network" --env RESPRINT_CONFIG=/app/profile.toml \
+    --mount "type=bind,source=$scratch/profile.toml,target=/app/profile.toml,readonly" \
+    --mount "type=bind,source=$scratch/fixture-ca.pem,target=/app/fixture-ca.pem,readonly" \
+    "$image")
+  docker exec -i "$container" python - <<'PY'
+import time
+import urllib.request
+
+base = "http://127.0.0.1:5000"
+deadline = time.monotonic() + 20
+while True:
+    try:
+        with urllib.request.urlopen(base + "/healthz", timeout=1) as response:
+            assert response.read() == b"ok"
+        break
+    except OSError:
+        if time.monotonic() >= deadline:
+            raise
+        time.sleep(0.2)
+with urllib.request.urlopen(base + "/report?sprint_id=456&tempo_team_id=42", timeout=30) as response:
+    html = response.read().decode("utf-8")
+    assert "À clôturer" in html and "Équipe architecture" in html
+    assert "resprint-demo" not in html
+PY
+  docker stop --time 10 "$container" >/dev/null
+  test "$(docker inspect --format '{{.State.ExitCode}}' "$container")" = 0
+  docker rm "$container" >/dev/null
+  container=
+done
+cmp "$scratch/profile.before" "$scratch/profile.toml"
+cmp "$scratch/ca.before" "$scratch/fixture-ca.pem"
+echo "Docker smoke passed: non-root Gunicorn, TLS fixtures, env and TOML tokens, exports and container replacement."

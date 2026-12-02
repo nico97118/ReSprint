@@ -20,16 +20,17 @@ linked Differential reviews.
 
 ## Try the demo
 
-You need [uv](https://docs.astral.sh/uv/getting-started/installation/) and Git.
-The project supports Python 3.11 or later and defaults to Python 3.13 through
-[`.python-version`](.python-version); uv can install the required interpreter.
+With [uv](https://docs.astral.sh/uv/getting-started/installation/) and a wheel
+from a [GitHub Release](https://github.com/nico97118/ReSprint/releases) that
+includes Python artifacts, run:
 
 ```bash
-git clone https://github.com/nico97118/ReSprint.git
-cd ReSprint
-uv sync --locked --no-dev
-uv run --locked --no-dev resprint --demo
+uvx --from ./resprint-VERSION-py3-none-any.whl resprint --demo
 ```
+
+Replace `VERSION` with the downloaded wheel's version. See the [installation
+guide](docs/installation.md) for installing a wheel and running from a
+repository checkout.
 
 Open [localhost:5000](http://127.0.0.1:5000/), select the demo sprint, choose the
 Tempo team and generate a report. The demo runs local Jira, Tempo and Phorge
@@ -59,44 +60,18 @@ assets are bundled with the application.
 
 ## Installation
 
-From the cloned repository, install dependencies and create your configuration:
-
-```bash
-uv sync --locked --no-dev
-cp .env.example .env
-cp settings.toml.example settings.toml
-```
-
-Set your token in `.env`:
-
-```dotenv
-JIRA_API_TOKEN=your-jira-personal-access-token
-```
-
-Edit the Jira section of `settings.toml` for your instance:
-
-```toml
-[jira]
-base_url = "https://jira.example.com"
-project_key = "ABC"
-rest_api_version = "2"
-```
-
-When using these files in the repository root, keep running commands there or
-pass `--config /path/to/settings.toml`. ReSprint also supports a user profile
-outside the checkout. See the configuration guide for profile paths and
-credentials. The repository excludes both `.env` and `settings.toml` from Git.
-
-See [configuration](docs/configuration.md) for all settings, custom certificate
-authorities and optional Phorge credentials. For a container deployment, follow
-the [Docker guide](docs/deployment.md).
+Install a release wheel with `uv tool install ./resprint-VERSION-py3-none-any.whl`,
+create a [configuration profile](docs/configuration.md), then run `resprint`.
+For a server deployment, use the [Docker guide](docs/deployment.md).
+The [installation guide](docs/installation.md) covers platform qualification,
+the planned PyPI commands, updates and removal.
 
 ## Usage
 
 ### Web interface
 
 ```bash
-uv run --locked --no-dev resprint
+resprint
 ```
 
 Open [localhost:5000](http://127.0.0.1:5000/). Select a board and sprint, or enter a
@@ -111,7 +86,7 @@ The report provides charts, expandable issue details, search and filters. The
 Generate a sprint review as Markdown:
 
 ```bash
-uv run --locked --no-dev resprint --sprint-id 456 --tempo-worker alice --output review.md
+resprint --sprint-id 456 --tempo-worker alice --output review.md
 ```
 
 Replace `456` with your Jira sprint ID and `alice` with a Tempo worker key from
@@ -122,7 +97,7 @@ for every report.
 Analyze a custom period:
 
 ```bash
-uv run --locked --no-dev resprint \
+resprint \
   --sprint-start 2026-05-01 \
   --sprint-end 2026-05-15 \
   --sprint-name "May iteration" \
@@ -140,7 +115,7 @@ Markdown is the default format. Omit `--output` to write to stdout, or use
 output references `/assets/...` and requires the application's assets to be
 served at that path; it is not a self-contained HTML file.
 
-Run `uv run --locked --no-dev resprint --help` for all options.
+Run `resprint --help` for all options.
 
 ## Understanding the report
 
@@ -167,6 +142,7 @@ loads can fail while leaving a usable report; consult the logs for warnings.
 
 ## Documentation
 
+- [Installation, platforms and updates](docs/installation.md)
 - [Configuration and troubleshooting](docs/configuration.md)
 - [Phorge review recap and readiness rules](docs/phorge.md)
 - [Docker deployment and CLI exports](docs/deployment.md)
