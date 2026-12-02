@@ -1,0 +1,51 @@
+name: Release Please
+
+on:
+  push:
+    branches: [dev, 'release/**']
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: >-
+      vars.RELEASE_PLEASE_ENABLED == 'true' &&
+      github.ref_type == 'branch' &&
+      (github.ref_name == 'dev' || startsWith(github.ref_name, 'release/'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check branch and versioning policy
+        env:
+          BRANCH: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(python3 scripts/check-release-version.py prepare)
+          if [[ "$version" == 0.0.0 ]]; then
+            cutoff=$(jq -er '."bootstrap-sha"' release-please-config.json)
+            messages=$(git log --format=%B "$cutoff..HEAD")
+            if ! grep -Eq '^Release-As: 1\.3\.0-(alpha|beta)\.1[[:space:]]*$' <<< "$messages"; then
+              echo 'Merge the first Release-As footer before enabling Release Please.' >&2
+              exit 1
+            fi
+          fi
+          releases=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases")
+          jq -e --arg tag "v$version" \
+            'flatten | all(.draft == false or .tag_name != $tag)' <<< "$releases" >/dev/null
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          target-branch: ${{ github.ref_name }}
+          skip-github-release: true

@@ -1,0 +1,50 @@
+name: Pull request title
+
+on:
+  pull_request:
+    branches: [dev, 'release/**']
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions: {}
+
+jobs:
+  conventional:
+    name: Conventional PR title
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Validate title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(feat|fix|perf|refactor|docs|test|ci|build|chore|revert)(\([[:alnum:]_./-]+\))?!?: [^[:space:]].*$'
+          if [[ ! "$PR_TITLE" =~ $pattern ]]; then
+            echo 'Use a Conventional Commit title such as fix(cli): validate the input.' >&2
+            exit 1
+          fi
+
+      - name: Validate release series
+        if: >-
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          startsWith(github.head_ref, 'release-please--branches--')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          pattern='^chore\((dev|release/[0-9]+\.[0-9]+)\): release ([0-9]+\.[0-9]+)\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$'
+          [[ "$PR_TITLE" =~ $pattern && "${BASH_REMATCH[1]}" == "$BASE" ]]
+          series=${BASH_REMATCH[2]}
+          suffix=${BASH_REMATCH[3]}
+          if [[ "$BASE" == dev ]]; then
+            ref="refs/heads/release/$series"
+            branches=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/release/$series")
+            jq -e --arg ref "$ref" 'all(.[]; .ref != $ref)' <<< "$branches" >/dev/null || {
+              echo "Release series $series is reserved for its maintenance branch" >&2
+              exit 1
+            }
+          elif [[ "$BASE" != "release/$series" || -n "$suffix" ]]; then
+            echo "Maintenance releases must be stable and stay in their branch series" >&2
+            exit 1
+          fi
