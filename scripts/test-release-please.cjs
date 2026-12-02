@@ -88,8 +88,10 @@ async function scenario({
 }
 
 async function main() {
+  const prerelease = { versioning: 'prerelease', 'prerelease-type': 'beta.1' };
+  await scenario({ from: '1.3.0-beta.1', message: 'docs(release): prepare stable ReSprint 1.3.0\n\nRelease-As: 1.3.0', expected: '1.3.0', verifyFiles: true });
   const stable = { from: '1.3.0', options: { versioning: 'default' } };
-  await scenario({ from: '0.0.0', message: 'fix: fix a regression\n\nRelease-As: 1.3.0-beta.1', expected: '1.3.0-beta.1', verifyFiles: true });
+  await scenario({ from: '0.0.0', options: prerelease, message: 'fix: fix a regression\n\nRelease-As: 1.3.0-beta.1', expected: '1.3.0-beta.1', verifyFiles: true });
   await scenario({ ...stable, message: 'fix: fix a regression', expected: '1.3.1' });
   await scenario({ ...stable, message: 'feat: add a feature', expected: '1.4.0' });
   await scenario({ ...stable, message: 'refactor!: remove an interface', expected: '2.0.0' });
@@ -97,11 +99,11 @@ async function main() {
   await scenario({ ...stable, message: 'docs: document usage', expected: '1.3.1' });
   await scenario({ ...stable, message: 'perf: reduce latency', expected: '1.3.1' });
   await scenario({ ...stable, message: 'ci: improve automation' });
-  await scenario({ from: '0.0.0', message: 'docs: begin the alpha cycle\n\nRelease-As: 1.3.0-alpha.1', expected: '1.3.0-alpha.1' });
-  await scenario({ from: '1.3.0-alpha.1', message: 'fix: fix alpha regression', expected: '1.3.0-alpha.2' });
-  await scenario({ from: '1.3.0-beta.1', message: 'fix: fix beta regression', expected: '1.3.0-beta.2' });
-  await scenario({ from: '1.3.0-beta.2', message: 'docs: update release notes\n\nRelease-As: 1.3.0-rc.1', expected: '1.3.0-rc.1' });
-  await scenario({ from: '1.3.0-rc.1', message: 'docs: update release notes\n\nRelease-As: 1.3.0', expected: '1.3.0' });
+  await scenario({ from: '0.0.0', options: prerelease, message: 'docs: begin the alpha cycle\n\nRelease-As: 1.3.0-alpha.1', expected: '1.3.0-alpha.1' });
+  await scenario({ from: '1.3.0-alpha.1', options: prerelease, message: 'fix: fix alpha regression', expected: '1.3.0-alpha.2' });
+  await scenario({ from: '1.3.0-beta.1', message: 'fix: fix beta regression', options: prerelease, expected: '1.3.0-beta.2' });
+  await scenario({ from: '1.3.0-beta.2', options: prerelease, message: 'docs: update release notes\n\nRelease-As: 1.3.0-rc.1', expected: '1.3.0-rc.1' });
+  await scenario({ from: '1.3.0-rc.1', options: prerelease, message: 'docs: update release notes\n\nRelease-As: 1.3.0', expected: '1.3.0' });
   await scenario({ from: '1.3.0', target: 'release/1.3', options: { versioning: 'always-bump-patch' }, message: 'feat: backport compatibility', expected: '1.3.1' });
 }
 

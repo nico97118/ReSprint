@@ -28,25 +28,28 @@ trigger a release by themselves. Ordinary `refactor`, `test`, `ci`,
 `build` and `chore` commits are hidden and do not trigger a release alone.
 A breaking change in one of those types still triggers a major release.
 
-## Migration and channel transitions
+## Promote 1.3.0 to stable
 
-The root manifest starts at Release Please's `0.0.0` bootstrap sentinel.
-The bootstrap cutoff is the `dev` commit `68416c8` that started 1.3 development.
-Release Please considers commits after that cutoff and starts writing the new
-[CHANGELOG](../CHANGELOG.md). The existing GitHub Releases carry the older notes,
-including `1.2.0b2` from the 1.2 maintenance line.
+The promotion PR targets `dev`, selects default stable versioning, and carries
+`Release-As: 1.3.0` as a standalone footer in its squash commit. Release Please
+generates the version and changelog PR from that commit. Verify that the
+generated version is `1.3.0` and that the manifest, project metadata and lockfile
+agree before merging it.
 
-Before enabling Release Please, squash the migration PR, or a follow-up PR,
-with a `Release-As: 1.3.0-beta.1` footer in the resulting commit message.
-An alpha start can instead use `Release-As: 1.3.0-alpha.1`. The footer is an
-explicit first-version decision. Release Please's Python strategy otherwise
-chooses its own initial version. Inspect the resulting commit message before
-activation.
+Complete any outstanding beta staging and resolve its GitHub draft before
+generating the stable release PR. Release Please preparation pauses while the
+current manifest version has a draft. After resolving the draft, use the
+**Release Please** workflow on `dev` if the promotion commit is already merged.
 
-On `dev`, the initial configuration selects the native `prerelease` strategy.
-An eligible fix on beta.1 produces beta.2. The strategy keeps the existing
-channel when incrementing that prerelease. It can also change the numeric
-version for features or breaking changes. Review each proposed version.
+## Channel transitions
+
+Release Please writes the [changelog](../CHANGELOG.md) from the 1.3 development
+cycle onward. Older notes are available in [GitHub Releases](https://github.com/nico97118/ReSprint/releases).
+
+During a prerelease cycle, the native `prerelease` strategy keeps the existing
+channel for a prerelease increment. An eligible fix on beta.1 produces beta.2.
+Features and breaking changes can also advance the numeric version. Review each
+proposed version.
 
 To move channels, squash a PR with a standalone `Release-As:` footer after a
 blank line in its description. Use the full version, for example
@@ -57,8 +60,8 @@ Review the generated release PR before merging. The footer remains in Git
 history and is consumed at the next release boundary, so reviewing that
 boundary matters before adding a second override.
 
-For stable development, change `versioning` to `default` through a reviewed
-PR. For the next prerelease cycle, switch back to `prerelease` and set
+For stable development, use `versioning: default`. To start another prerelease
+cycle, switch to `prerelease` and set
 `prerelease-type` to the desired starting channel including its counter,
 such as `alpha.1` or `beta.1`. A `Release-As:` footer can start a specific
 new series. Leave `prerelease: true` so GitHub marks version strings with an
@@ -93,17 +96,10 @@ remain stable on GitHub.
    branches. Give the workflow identity permission to create new release tags
    if tag rules require it. Keep protection against changing or deleting
    existing release tags. The workflow fails if rules deny creation.
-5. After merging the bootstrap footer, set the repository Actions variable
+5. Enable preparation with the repository Actions variable
    `RELEASE_PLEASE_ENABLED=true`. Pushes on eligible branches or a manual
-   **Release Please** dispatch on the chosen branch then create or update
-   that branch's release PR. The prep workflow only makes PRs.
-   Keep the variable unset until the migration is reviewed.
-
-GitHub checked on 2026-12-02 showed `dev` as default, all three merge modes
-enabled, the squash default set to commit-or-PR title and commit messages,
-and bot PR creation disabled. The inspected protection responses for `dev`
-and `release/1.2` contained no required status checks. The latest published
-GitHub release was the historical prerelease `1.2.0b2`.
+   **Release Please** dispatch on the chosen branch create or update
+   that branch's release PR.
 
 ## From a release PR to a GitHub Release
 
@@ -163,9 +159,9 @@ series on generated release PRs.
 Once `release/1.3` exists it owns 1.3.x. Start the next numeric series on
 `dev`, for example with an explicit `Release-As: 1.4.0-beta.1` footer or a
 minor bump under the prerelease strategy. Tag names are repository-wide.
-The legacy lines `release/1.0`, `release/1.1` and `release/1.2` require
-their own reviewed migration before using these workflows. Keep their PEP 440
-tags and existing GitHub Releases.
+The `release/1.2` branch has its own release configuration and starts stable
+maintenance at `1.2.0`. Keep the older PEP 440 tags and GitHub Releases on the
+legacy lines intact.
 
 ## Recovery
 
@@ -184,6 +180,11 @@ tags and existing GitHub Releases.
   workflow revision can produce a different manifest even with identical
   package bytes. Use the original run to complete a partial draft when
   available, or have the maintainer review the provenance before recovery.
+- **Draft assets uploaded but release PR labels still pending.** Check the
+  draft job's label update and its pull-request permissions. Keep the existing
+  tag and assets. After verifying the draft and asset digests against the
+  original run, a maintainer can apply `autorelease: tagged` and remove
+  `autorelease: pending` on the merged release PR.
 - **Draft complete and publish interrupted.** Inspect the GitHub release
   state. Publish the existing draft if it is still awaiting review. A draft
   rerun refuses to modify a published release.

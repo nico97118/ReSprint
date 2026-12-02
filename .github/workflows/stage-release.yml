@@ -135,6 +135,7 @@ jobs:
     permissions:
       contents: write
       issues: write
+      pull-requests: write
     steps:
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
@@ -185,6 +186,7 @@ jobs:
               gh release upload "$TAG" "$asset"
             fi
           done
+          echo 'Updating Release Please labels on the merged PR'
           gh label create 'autorelease: tagged' --force --color '0E8A16'
           gh api "repos/$GH_REPO/issues/$PR/labels" -f 'labels[]=autorelease: tagged' >/dev/null
           labels=$(gh api "repos/$GH_REPO/issues/$PR/labels")

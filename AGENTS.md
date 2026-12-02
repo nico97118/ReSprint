@@ -58,8 +58,9 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md) for setup and repository conventio
 - Release Please creates or updates the release PR. Let it generate the
   changelog and release version updates, and review the manifest,
   `pyproject.toml` and root project entry in `uv.lock` together. After
-  merging the release PR, wait for successful push CI on the exact squash
-  SHA. Run **Stage a GitHub Release** with that SHA when staging is requested.
+  merging the release PR, successful push CI queues staging on the exact
+  squash SHA. Run **Stage a GitHub Release** with that SHA for manual recovery
+  when authorized.
   The workflow qualifies the wheel and sdist and requires environment
   approval before creating a tag and draft. Publication is a separate
   manual step in GitHub.

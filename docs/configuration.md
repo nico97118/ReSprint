@@ -115,8 +115,9 @@ Configure environment-level CA overrides consistently with per-service files.
 | `excluded_issue_keys` | Empty | Issue keys excluded from both scope and out-of-sprint sections. |
 | `parent_field` | Unset | Optional Jira custom field containing a parent or epic relationship. |
 
-Durations in HTML and Markdown use working days (`j` in French, `d` in English).
-With `hours_per_day = 7.5`, 27,000 seconds is displayed as `1.00 j` in French.
+HTML and Markdown show compact durations in working days (`j` in French,
+`d` in English), hours and minutes. With `hours_per_day = 7.5`, 27,000
+seconds is one working day (`1j` in French or `1d` in English).
 Calculations and sorting remain in seconds. JSON keeps explicit seconds/hours
 fields. Review age uses calendar days.
 
