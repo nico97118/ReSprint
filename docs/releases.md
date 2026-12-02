@@ -122,17 +122,19 @@ GitHub release was the historical prerelease `1.2.0b2`.
    Qualification inspects the archives and installs each independently
    outside the checkout. It exercises `resprint --demo`, the sample report
    and a packaged frontend asset.
-4. Approve the `github-release` environment after the checks pass. The final job
+4. After qualification, the staging workflow signs `release-manifest.json`
+   with GitHub artifact attestations. The manifest binds the version, tag,
+   candidate commit, workflow identity and both artifact digests.
+5. Approve the `github-release` environment after the checks pass. The final job
    creates a tag pointing at the qualified SHA, then a GitHub draft using the
-   native Release Please candidate and notes. It verifies an existing tag
-   before reusing it. Inspect the draft, assets and prerelease flag, then
-   publish the draft in GitHub. Complete the draft before starting another
-   release on that branch.
+   native Release Please candidate and notes. It attaches the two distributions,
+   checksums and signed manifest. Inspect the draft before publishing it in
+   GitHub. Complete the draft before starting another release on that branch.
 
 PR CI qualifies GitHub's PR merge ref, while push CI qualifies the commit
 actually tagged after squash. Staging reuses the successful push run and adds
 distribution-specific checks. It builds once and shares the files across the
-four Python jobs. Keeping tagging and asset upload in the same dispatch
+qualification matrix. Keeping tagging and asset upload in the same dispatch
 avoids relying on follow-up tag or release events from `GITHUB_TOKEN`.
 The GitHub CLI applies the write after qualification because the native
 action can publish every pending merge it finds on a branch. Release Please
@@ -175,38 +177,86 @@ tags and existing GitHub Releases.
 - **Tag or draft created and upload interrupted.** Rerun the failed draft
   job with the original workflow artifacts. It checks the existing tag,
   compares existing asset bytes, uploads missing files and reapplies labels.
-  If bytes differ, inspect the original artifacts and the draft before
-  replacing any assets. After artifact expiration, a fresh dispatch can
-  rebuild from the same commit, but an existing asset still has to match.
+  If a file or manifest differs, stop and inspect the original qualified
+  artifacts and the draft. A rebuild requires fresh qualification. A new
+  workflow revision can produce a different manifest even with identical
+  package bytes. Use the original run to complete a partial draft when
+  available, or have the maintainer review the provenance before recovery.
 - **Draft complete and publish interrupted.** Inspect the GitHub release
   state. Publish the existing draft if it is still awaiting review. A draft
   rerun refuses to modify a published release.
 
 ## PyPI Trusted Publishing
 
-The PyPI workflow is prepared and disabled by default. The project JSON
-endpoint for `resprint` returned HTTP 404 on 2026-12-02. That establishes
-that no public project was visible at the time. PyPI confirms name eligibility
-and ownership when the maintainer configures the pending publisher.
+Production promotion is disabled until a maintainer enables it. GitHub Releases
+remain available to historical versions under their original procedures. PyPI
+promotion requires the signed manifest from this staging flow. A maintenance
+line needs the updated staging workflow before it can create promotable
+artifacts. Keep existing tags and release assets intact.
 
-1. Create a GitHub environment named `pypi`, require a reviewer, and restrict
-   deployment to `dev`. Enable self-review prevention where a second reviewer
-   is available.
-2. In PyPI, configure a pending Trusted Publisher for project `resprint`,
-   owner `nico97118`, repository `ReSprint`, workflow
-   `publish-pypi.yml` and environment `pypi`. If a project already exists,
-   obtain PyPI project access and add the publisher there.
-3. Set `PYPI_PUBLISH_ENABLED=true` only when ready. From `dev`, dispatch
-   **Publish to PyPI** with a published stable GitHub tag and approve the
-   `pypi` environment. The workflow takes the wheel and sdist from the
-   reviewed GitHub Release and verifies their checksums. Only the publish
-   job gets `id-token: write`. It uses short-lived PyPI credentials and
-   publishes only missing files.
-4. For a partial upload, dispatch again. Already published files must match
-   the GitHub SHA-256 digests. Both matching files produce a no-op, and a
-   digest conflict stops publication for investigation. Once the first
-   publication succeeds, `uv tool install resprint` and
-   `uvx resprint --demo` can use PyPI.
+1. Confirm the name `resprint` is eligible or obtain access to the existing
+   PyPI project. PyPI makes the authoritative determination during project or
+   pending-publisher setup.
+2. On GitHub, protect `dev`, the release branches, release tags and the release
+   workflow files. Keep the default Actions token read-only. Configure
+   `github-release` and `pypi` as protected environments with the intended
+   reviewers and deployment branches. Limit `pypi` to `dev`. Enable self-review
+   prevention where a second reviewer is available.
+3. In PyPI, configure a Trusted Publisher for project `resprint`, owner
+   `nico97118`, repository `ReSprint`, workflow `publish-pypi.yml` and
+   environment `pypi`. Choose a pending publisher for an eligible new project.
+   Trusted Publishing exchanges OIDC identity for a short-lived upload token.
+4. Once ready, set `PYPI_PUBLISH_ENABLED=true`. From `dev`, dispatch
+   **Publish to PyPI**, select `pypi` and enter a published stable GitHub tag
+   such as `v1.3.0`. Approve the `pypi` environment after inspecting the
+   preparation job. The read-only job verifies the exact tag target, both
+   package metadata versions and hashes, and the staging workflow attestation.
+   The protected upload job receives only the selected wheel and sdist files.
+   It publishes the same bytes via OIDC and emits PyPI publish attestations.
+5. For a partial upload, dispatch again with the same tag and index. Existing
+   files must match the signed SHA-256 digests. Both matching files produce a
+   no-op. A duplicate filename, extra distribution or digest conflict stops
+   promotion for investigation.
+
+To inspect the build attestation on a downloaded manifest, use:
+
+```bash
+gh attestation verify release-manifest.json --repo nico97118/ReSprint \
+  --signer-workflow nico97118/ReSprint/.github/workflows/stage-release.yml \
+  --deny-self-hosted-runners --format json
+```
+
+The publication job additionally restricts the certificate to the expected
+staging branch and signer revision. The GitHub attestation binds the staging
+workflow to the manifest. The PyPI attestation identifies the workflow that
+uploaded each distribution.
+
+### Optional TestPyPI rehearsal
+
+A TestPyPI upload requires specific maintainer approval. Configure a separate
+Trusted Publisher on TestPyPI with environment `testpypi`, create that
+protected GitHub environment restricted to `dev`, and enable
+`TEST_PYPI_PUBLISH_ENABLED` only for the rehearsal. Use the same dispatch with
+`index=testpypi` and the same published stable tag. Production and TestPyPI
+have separate gates and duplicate-file checks.
+
+Download only the exact candidate from TestPyPI. Check its SHA-256 against the
+signed GitHub Release manifest. Then install that local wheel using production
+PyPI as the sole dependency index. An example in Bash for `v1.3.0` follows.
+
+```bash
+scratch=$(mktemp -d)
+env -i PATH="$PATH" HOME="$HOME" PIP_CONFIG_FILE=/dev/null \
+  python3 -m pip download --no-deps --only-binary=:all: \
+  --index-url https://test.pypi.org/simple/ --dest "$scratch" 'resprint==1.3.0'
+# Compare this digest with the wheel entry in the verified release manifest.
+shasum -a 256 "$scratch/resprint-1.3.0-py3-none-any.whl"
+uv venv "$scratch/venv"
+env -i PATH="$PATH" HOME="$HOME" uv --no-config pip install \
+  --default-index https://pypi.org/simple/ --python "$scratch/venv/bin/python" \
+  "$scratch/resprint-1.3.0-py3-none-any.whl"
+"$scratch/venv/bin/resprint" --demo
+```
 
 ## Qualification
 
@@ -214,7 +264,6 @@ The read-only [distribution qualification workflow](../.github/workflows/qualify
 is shared between release staging and the on-demand CI qualification. It tests
 the candidate files and a separate synthetic `0.0.0` upgrade fixture. Only the
 qualified candidate distributions are attached to a draft release.
-
 
 The local Release Please simulation uses the engine embedded in action
 v5.0.0. Run it from the checkout with:
@@ -228,16 +277,12 @@ NODE_PATH="$fixture_dir/node_modules" node scripts/test-release-please.cjs
 It exercises the initial cutoff, generated PR body and manifest, stable
 patch/minor/major bumps, docs-only patch, beta/RC/stable promotions,
 prerelease flags, alpha updates, patch-only maintenance and the targeted lockfile update.
-The generated 1.3.0 beta project passed `uv sync --locked`. Its
-wheel and sdist installed successfully on Python 3.11, 3.12, 3.13 and 3.14,
-including the HTTP demo smoke test for each install. Local publication
-fixtures covered a failed upload resumed against the existing tag and draft,
-plus zero, one and two missing files on PyPI and a digest conflict.
-Local regression checks also passed (475 Python tests at 97.93% coverage,
-33 Playwright tests, Docker smoke, Ruff, frontend minification and actionlint).
+The artifact tests cover canonical alpha/beta/RC/stable versions, tag and
+metadata mismatches, a failed attestation, missing or partial uploads, an
+already complete upload and index collisions. The native qualification uses
+fictitious Jira, Tempo and Phorge instances. Run these checks before granting
+approval to a release. The protected GitHub environments, GitHub signing and
+PyPI OIDC exchange can only be verified during an authorized staging or upload.
 
-End-to-end GitHub approval and protection behavior, staging against GitHub's
-real API, and the PyPI OIDC exchange require activation by the maintainer.
-Historical tags and releases were checked by read-only GitHub queries.
 
 [Release Please manifest docs](https://github.com/googleapis/release-please/blob/main/docs/manifest-releaser.md) · [Release Please action](https://github.com/googleapis/release-please-action) · [GitHub workflow token behavior](https://docs.github.com/en/actions/concepts/security/github_token) · [uv build guide](https://docs.astral.sh/uv/guides/package/) · [PyPI Trusted Publishing](https://docs.pypi.org/trusted-publishers/using-a-publisher/)
