@@ -129,9 +129,10 @@ builds one candidate wheel and sdist and verifies their SHA-256 digests on each
 runner before installation. It runs outside the checkout with an isolated home
 and PATH, using fictitious data from the installed fixture servers. It checks
 metadata, resources and demo on all runners. The full uv tool journey runs on
-Linux x86-64 and macOS ARM64 with Python 3.13. The Windows job tests installation
-and HTTP serving. It uses process termination for cleanup. POSIX jobs also assert
-the application exit code on SIGTERM.
+Linux x86-64 and macOS ARM64 with Python 3.13. Linux also runs artifact smoke
+tests on Python 3.11, 3.12 and 3.14. The advisory macOS Intel and Windows x64 jobs
+use Python 3.13. On Windows, the smoke test terminates the process tree during
+cleanup. POSIX jobs also assert the application exit code on SIGTERM.
 
 To reproduce the full journey locally, use uv and a Python environment with
 pip installed. Keep port 5000 available for the post-upgrade bare command.
