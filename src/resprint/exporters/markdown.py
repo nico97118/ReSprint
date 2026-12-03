@@ -3,12 +3,7 @@ from __future__ import annotations
 from resprint.durations import duration_display
 from resprint.exporters.common import (
     escape_markdown_table,
-    format_bool,
-    format_changes,
-    format_comments,
     format_duration,
-    format_fix_versions,
-    format_time_spent_by_user,
     has_items,
 )
 from resprint.frontend.i18n import t
@@ -47,52 +42,30 @@ def _render_markdown(
         "",
     ]
 
+    if has_items(review):
+        sections = [
+            ("report.completed_issues", review.completed),
+            ("report.unfinished_with_time_issues", review.unfinished_with_time),
+            ("report.not_started_issues", review.not_started),
+        ]
+        if review.out_of_sprint:
+            sections.append(("report.out_of_sprint", review.out_of_sprint))
+        for title, items in sections:
+            lines.extend(_render_section(t(title), items, jira_base_url))
+    else:
+        lines.extend([t("report.no_issues_in_review"), ""])
+
     if code_reviews is not None:
         from resprint.exporters.reviews import review_markdown
 
         lines.extend(review_markdown(code_reviews, jira_base_url))
-
-    if not has_items(review):
-        logger.info("Markdown report has no issue to render")
-        lines.append(t("report.no_issues_in_review"))
-        return "\n".join(lines) + "\n"
-
-    lines.extend(
-        _render_section(
-            t("report.completed_issues"),
-            list(review.completed),
-            jira_base_url,
-        )
-    )
-    lines.extend(
-        _render_section(
-            t("report.unfinished_with_time_issues"),
-            list(review.unfinished_with_time),
-            jira_base_url,
-        )
-    )
-    lines.extend(
-        _render_section(
-            t("report.not_started_issues"),
-            list(review.not_started),
-            jira_base_url,
-        )
-    )
-    if review.out_of_sprint:
-        lines.extend(
-            _render_section(
-                t("report.out_of_sprint"),
-                list(review.out_of_sprint),
-                jira_base_url,
-            )
-        )
 
     return "\n".join(lines) + "\n"
 
 
 def _render_section(
     title: str,
-    items: list[IssueReviewItem],
+    items: tuple[IssueReviewItem, ...],
     jira_base_url: str,
 ) -> list[str]:
     logger.debug("Rendering Markdown section '%s' with %s items", title, len(items))
@@ -101,25 +74,18 @@ def _render_section(
         lines.extend([t("report.empty_ticket"), ""])
         return lines
 
+    columns = (
+        "table.issue_key",
+        "table.title",
+        "table.status",
+        "report.priority",
+        "report.original_estimate",
+        "report.spent_during_sprint",
+    )
     lines.extend(
         [
-            "| "
-            f"{t('table.issue_key')} | "
-            f"{t('table.title')} | "
-            f"{t('table.type')} | "
-            f"{t('table.parent')} | "
-            f"{t('report.priority')} | "
-            f"{t('report.fix_version')} | "
-            f"{t('report.original_estimate')} | "
-            f"{t('report.remaining_estimate')} | "
-            f"{t('table.total_time')} | "
-            f"{t('report.spent_during_sprint')} | "
-            f"{t('report.over_original_estimate')} | "
-            f"{t('report.sprint_time_by_user_markdown')} | "
-            f"{t('report.sprint_comments')} | "
-            f"{t('report.sprint_activity_markdown')} |",
-            "| --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | "
-            "--- | --- | --- | --- |",
+            "| " + " | ".join(t(column) for column in columns) + " |",
+            "| --- | --- | --- | --- | ---: | ---: |",
         ]
     )
     for item in items:
@@ -129,18 +95,10 @@ def _render_section(
             "| "
             f"[{issue.key}]({issue_url}) | "
             f"{escape_markdown_table(issue.summary or '-')} | "
-            f"{escape_markdown_table(issue.issue_type or '-')} | "
-            f"{escape_markdown_table(issue.parent or '-')} | "
+            f"{escape_markdown_table(issue.status or '-')} | "
             f"{escape_markdown_table(issue.priority or '-')} | "
-            f"{escape_markdown_table(format_fix_versions(issue.fix_versions))} | "
             f"{format_duration(issue.original_estimate_seconds)} | "
-            f"{format_duration(issue.remaining_estimate_seconds)} | "
-            f"{format_duration(item.total_seconds)} | "
-            f"{format_duration(item.tempo_seconds)} | "
-            f"{format_bool(item.is_over_original_estimate)} | "
-            f"{format_time_spent_by_user(item)} | "
-            f"{format_comments(item)} | "
-            f"{format_changes(item)} |"
+            f"{format_duration(item.tempo_seconds)} |"
         )
 
     lines.append("")

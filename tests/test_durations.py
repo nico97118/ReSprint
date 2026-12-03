@@ -126,7 +126,7 @@ def test_custom_day_matches_tables_charts_and_embedded_exports():
         original_estimate_seconds=54000,
     )
     review = SprintReview((IssueReviewItem(issue, 27000, 27000, 1),), (), ())
-    sprint = Sprint(1, "Sprint", date(2026, 11, 1), date(2026, 11, 15))
+    sprint = Sprint(1, "Sprint & </script>", date(2026, 11, 1), date(2026, 11, 15))
     previous = current_language()
     configure_language("fr")
     try:
@@ -137,7 +137,9 @@ def test_custom_day_matches_tables_charts_and_embedded_exports():
         assert 'data-sort-value="27000"' in html
         assert all(float(t["data-seconds-per-day"]) == 27000 for t in parsed.tables)
         assert all(t["data-duration-unit"] == "j" for t in parsed.tables)
-        assert "1j" in parsed.export and "2j" in parsed.export
+        markdown = json.loads(parsed.export)
+        assert markdown.startswith("# ReSprint - Sprint & </script>\n")
+        assert "| 2j | 1j |" in markdown
         comparison = parsed.charts["consumed-time-by-issue-type-chart"]
         assert comparison["data"]["datasets"][0]["data"] == [1.0]
         assert comparison["options"]["scales"]["x"]["title"]["text"] == "Jours"

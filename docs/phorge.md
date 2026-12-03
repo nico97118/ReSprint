@@ -36,7 +36,8 @@ A review referenced by multiple issues appears once with all linked issue keys.
 The HTML recap offers search, sorting and an explicit state filter. It lists
 reference, title, normalized state, Phorge status, repository, age in days of
 open reviews and linked Jira issues. Ticket details also show review links and
-states. Markdown includes a recap; JSON adds `code_reviews` with `checked_at`,
+states. Markdown includes a review recap after the ticket summary and shows
+when a review is ready to close. JSON adds `code_reviews` with `checked_at`,
 `warning`, `counts` and `items`. Web downloads reuse the displayed snapshot.
 Warning values in JSON are stable translation keys, or null.
 

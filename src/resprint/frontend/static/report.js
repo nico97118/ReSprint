@@ -48,7 +48,8 @@ if (exportMenu) {
         return;
       }
 
-      const blob = new Blob([source.textContent], {
+      const content = format === "markdown" ? JSON.parse(source.textContent) : source.textContent;
+      const blob = new Blob([content], {
         type: exportConfig.type,
       });
       const url = URL.createObjectURL(blob);

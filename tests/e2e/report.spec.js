@@ -146,10 +146,16 @@ for (const [format, extension] of [['JSON', 'json'], ['Markdown', 'md']]) {
     expect(download.suggestedFilename()).toMatch(new RegExp(`\\.${extension}$`));
     const content = await readFile(await download.path(), 'utf8');
     if (format === 'JSON') {
-      expect(JSON.parse(content).completed.map((item) => item.key).sort()).toEqual(['ABC-1', 'ABC-10', 'ABC-12', 'ABC-4']);
+      const report = JSON.parse(content);
+      expect(report.completed.map((item) => item.key).sort()).toEqual(['ABC-1', 'ABC-10', 'ABC-12', 'ABC-4']);
+      expect(report.completed.find((item) => item.key === 'ABC-12').comments).toHaveLength(3);
     } else {
       expect(content).toContain('ABC-12');
       expect(content).toContain('Sprint de démonstration');
+      expect(content).not.toContain('Commentaire 1');
+      expect(content).toMatch(/D102.*À clôturer/);
+      expect(content.indexOf('## Reviews')).toBeGreaterThan(content.indexOf('## Hors sprint'));
+      expect(content).toBe(JSON.parse(await page.locator('#report-export-markdown').textContent()));
     }
     await expect(page.locator('[data-report-export]')).not.toHaveAttribute('open', '');
   });
