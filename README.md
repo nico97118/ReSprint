@@ -21,22 +21,12 @@ linked Differential reviews.
 ## Try the demo
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) to try
-ReSprint with fictional data and no credentials. From a repository checkout:
+ReSprint from [PyPI](https://pypi.org/project/resprint/) with fictional data and
+no credentials.
 
 ```bash
-git clone https://github.com/nico97118/ReSprint.git
-cd ReSprint
-uv run --locked --no-dev resprint --demo
+uvx resprint --demo
 ```
-
-If you downloaded a wheel from a [GitHub Release](https://github.com/nico97118/ReSprint/releases) that
-includes Python artifacts, run:
-
-```bash
-uvx --from ./resprint-VERSION-py3-none-any.whl resprint --demo
-```
-
-Use the exact wheel filename you downloaded.
 
 Open [localhost:5000](http://127.0.0.1:5000/), select the demo sprint, choose the
 Tempo team and generate a report. The demo runs local Jira, Tempo and Phorge
@@ -66,12 +56,17 @@ assets are bundled with the application.
 
 ## Installation
 
-Install a release wheel with `uv tool install ./resprint-VERSION-py3-none-any.whl`,
-create a [configuration profile](docs/configuration.md), then run `resprint`
+Install ReSprint from PyPI with uv. ReSprint requires Python 3.11 or later.
+
+```bash
+uv tool install resprint
+```
+
+Create a [configuration profile](docs/configuration.md), then run `resprint`
 to start the local web interface.
 For a server deployment, use the [Docker guide](docs/deployment.md).
 The [installation guide](docs/installation.md) covers platform qualification,
-updates, removal and the commands to use once PyPI publication is available.
+updates, removal and installation from a GitHub release wheel.
 
 ## Usage
 

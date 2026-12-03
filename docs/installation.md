@@ -2,28 +2,35 @@
 
 [Back to README](../README.md)
 
-## Local installation
+## Install from PyPI
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and use a
 Python version supported by the distribution (minimum 3.11). Python 3.13 is
 the reference for the complete tool lifecycle. uv can provision Python.
 
-Download the wheel from a published [GitHub Release](https://github.com/nico97118/ReSprint/releases)
-that includes Python distributions. Use the exact downloaded filename below.
-The demo uses fictional Jira, Tempo and Phorge data.
+Try [ReSprint on PyPI](https://pypi.org/project/resprint/) with fictional Jira,
+Tempo and Phorge data and no credentials.
 
 ```bash
-uvx --from ./resprint-VERSION-py3-none-any.whl resprint --demo
-uv tool install ./resprint-VERSION-py3-none-any.whl
-resprint
+uvx resprint --demo
+```
+
+Open [localhost:5000](http://127.0.0.1:5000/) and use Ctrl+C to stop. If the
+port is occupied, use `uvx resprint --demo --port 5001`.
+
+Install the stable release for regular use.
+
+```bash
+uv tool install resprint
+resprint --version
 ```
 
 If your shell cannot find the installed command, run `uv tool update-shell`
-and open a fresh shell. Open `http://127.0.0.1:5000/` and use Ctrl+C to stop.
-If the port is occupied, start ReSprint with `resprint --port 5001`.
+and open a fresh shell.
 
-On first launch, ReSprint prints the expected profile path if the file is
-missing. The [configuration guide](configuration.md) shows a local
+Run `resprint` to start the local web interface. On first launch, ReSprint
+prints the expected profile path if the file is missing. The
+[configuration guide](configuration.md) shows a local
 `settings.toml` with an optional plaintext token and the managed deployment
 variant using environment variables. It also covers dotenv priority, file
 permissions and custom certificate authorities.
@@ -32,14 +39,15 @@ For shared hosting, see [Docker deployment](deployment.md). The local server
 is intended for a single workstation and listens on loopback. A shared
 instance requires an authenticated reverse proxy and network isolation.
 
-## Install from PyPI once available
+## Install a GitHub release wheel
 
-The following commands apply once the maintainers publish ReSprint on PyPI:
+To try a prerelease or install a specific GitHub build, download the wheel
+from a published [GitHub Release](https://github.com/nico97118/ReSprint/releases)
+that includes Python distributions. Use the exact downloaded filename below.
 
 ```bash
-uvx resprint --demo
-uv tool install resprint
-resprint
+uvx --from ./resprint-VERSION-py3-none-any.whl resprint --demo
+uv tool install ./resprint-VERSION-py3-none-any.whl
 ```
 
 ## Update or uninstall
