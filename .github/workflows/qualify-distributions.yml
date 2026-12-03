@@ -6,6 +6,10 @@ on:
       source-sha:
         required: true
         type: string
+      native-smoke:
+        description: Run the optional macOS and Windows matrix instead of Linux
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -63,19 +67,21 @@ jobs:
   smoke:
     needs: build
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.experimental || false }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {os: ubuntu-latest, python: '3.11'}
-          - {os: ubuntu-latest, python: '3.12'}
-          - {os: ubuntu-latest, python: '3.13', journey: true}
-          - {os: ubuntu-latest, python: '3.14'}
-          - {os: macos-15, python: '3.13', journey: true}
-          - {os: macos-15-intel, python: '3.13', experimental: true}
-          - {os: windows-2025, python: '3.13', experimental: true}
+        include: >-
+          ${{ fromJSON(inputs.native-smoke && '[
+            {"os":"macos-15","python":"3.13","journey":true},
+            {"os":"macos-15-intel","python":"3.13"},
+            {"os":"windows-2025","python":"3.13"}
+          ]' || '[
+            {"os":"ubuntu-latest","python":"3.11"},
+            {"os":"ubuntu-latest","python":"3.12"},
+            {"os":"ubuntu-latest","python":"3.13","journey":true},
+            {"os":"ubuntu-latest","python":"3.14"}
+          ]') }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:

@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [dev, 'release/**']
   workflow_dispatch:
+    inputs:
+      native-smoke:
+        description: Qualify Python distributions on macOS and Windows
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -168,3 +173,4 @@ jobs:
     uses: ./.github/workflows/qualify-distributions.yml
     with:
       source-sha: ${{ github.sha }}
+      native-smoke: ${{ inputs.native-smoke }}

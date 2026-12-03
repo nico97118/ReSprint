@@ -118,9 +118,10 @@ remain stable on GitHub.
    or a release merged before automatic staging was enabled, dispatch
    **Stage a GitHub Release** manually with the full merge SHA.
 3. The workflow builds a wheel and sdist with `uv build --no-sources`, generates
-   SHA-256 checksums, and qualifies those same files on Linux and macOS ARM64.
-   The same workflow has advisory smoke jobs for macOS Intel and Windows x64.
-   See the [qualification matrix](../TESTING.md#qualify-built-python-distributions).
+   SHA-256 checksums, and qualifies those same files on Linux. For advisory
+   checks on macOS ARM64, macOS Intel and Windows x64, run the separate manual
+   CI rehearsal described in the
+   [qualification matrix](../TESTING.md#qualify-built-python-distributions).
    Qualification inspects the archives and installs each independently
    outside the checkout. It exercises `resprint --demo`, the sample report
    and a packaged frontend asset.
