@@ -409,7 +409,7 @@ def test_render_html_contains_static_sections_and_escaped_issue_data() -> None:
     assert "summary-item-not-started" in html
     assert "summary-item-out-of-sprint" in html
     assert "data-report-panel" in html
-    assert "data-target-panel" in html
+    assert "aria-controls" in html
     assert "data-table-search" in html
     assert "data-theme-toggle" in html
     assert "/assets/vendor/mdi/css/materialdesignicons.min.css" in html

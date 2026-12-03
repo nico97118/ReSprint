@@ -1,23 +1,49 @@
 const tabButtons = Array.from(document.querySelectorAll("[data-report-tab]"));
 const tabPanels = Array.from(document.querySelectorAll("[data-report-panel]"));
 
-function activateTab(targetId) {
+function activateTab(activeTab) {
   tabButtons.forEach((button) => {
-    const active = button.dataset.targetPanel === targetId;
+    const active = button === activeTab;
     button.setAttribute("aria-selected", String(active));
+    button.tabIndex = active ? 0 : -1;
   });
+  const panelId = activeTab.getAttribute("aria-controls");
   tabPanels.forEach((panel) => {
-    panel.hidden = panel.id !== targetId;
+    panel.hidden = panel.id !== panelId;
   });
 }
 
-tabButtons.forEach((button) => {
+tabButtons.forEach((button, index) => {
   button.addEventListener("click", () => {
-    activateTab(button.dataset.targetPanel);
+    activateTab(button);
+  });
+  button.addEventListener("keydown", (event) => {
+    const last = tabButtons.length - 1;
+    let next;
+    switch (event.key) {
+      case "ArrowLeft":
+        next = index === 0 ? last : index - 1;
+        break;
+      case "ArrowRight":
+        next = index === last ? 0 : index + 1;
+        break;
+      case "Home":
+        next = 0;
+        break;
+      case "End":
+        next = last;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    const nextTab = tabButtons[next];
+    activateTab(nextTab);
+    nextTab.focus();
   });
 });
 if (tabButtons.length) {
-  activateTab(tabButtons[0].dataset.targetPanel);
+  activateTab(tabButtons[0]);
 }
 
 const exportMenu = document.querySelector("[data-report-export]");

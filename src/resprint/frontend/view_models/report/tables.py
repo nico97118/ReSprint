@@ -98,17 +98,17 @@ class IssueRowView:
 @dataclass(frozen=True)
 class ReportTableView:
     title: str
-    section_id: str
+    tab_label: str
+    variant: str
     rows: tuple[IssueRowView, ...]
 
+    @property
+    def section_id(self) -> str:
+        return f"report-panel-{self.variant}"
 
-@dataclass(frozen=True)
-class SummaryTabView:
-    label: str
-    panel_id: str
-    count: int
-    variant: str
-    selected: bool = False
+    @property
+    def tab_id(self) -> str:
+        return f"report-tab-{self.variant}"
 
 
 def build_report_table_views(
@@ -116,65 +116,44 @@ def build_report_table_views(
     jira_base_url: str,
 ) -> tuple[ReportTableView, ...]:
     logger.debug("Building report table views")
-    return tuple(
-        ReportTableView(
-            title=title,
-            section_id=slugify(title),
-            rows=tuple(_issue_row_view(item, jira_base_url) for item in items),
-        )
-        for title, items in _report_sections(review)
-    )
-
-
-def build_summary_tabs(review: SprintReview) -> tuple[SummaryTabView, ...]:
-    tabs = [
-        SummaryTabView(
-            label=t("report.completed_issues"),
-            panel_id=slugify(t("report.completed_issues")),
-            count=len(review.completed),
-            variant="completed",
-            selected=True,
+    sections = [
+        (
+            "completed",
+            "report.completed_issues",
+            "report.completed_issues",
+            review.completed,
         ),
-        SummaryTabView(
-            label=t("report.unfinished_with_time_short"),
-            panel_id=slugify(t("report.unfinished_with_time_issues")),
-            count=len(review.unfinished_with_time),
-            variant="started",
+        (
+            "started",
+            "report.unfinished_with_time_issues",
+            "report.unfinished_with_time_short",
+            review.unfinished_with_time,
         ),
-        SummaryTabView(
-            label=t("report.not_started_short"),
-            panel_id=slugify(t("report.not_started_issues")),
-            count=len(review.not_started),
-            variant="not-started",
+        (
+            "not-started",
+            "report.not_started_issues",
+            "report.not_started_short",
+            review.not_started,
         ),
     ]
     if review.out_of_sprint:
-        tabs.append(
-            SummaryTabView(
-                label=t("report.out_of_sprint"),
-                panel_id=slugify(t("report.out_of_sprint")),
-                count=len(review.out_of_sprint),
-                variant="out-of-sprint",
+        sections.append(
+            (
+                "out-of-sprint",
+                "report.out_of_sprint",
+                "report.out_of_sprint",
+                review.out_of_sprint,
             )
         )
-    return tuple(tabs)
-
-
-def slugify(value: str) -> str:
-    return "".join(char.lower() if char.isalnum() else "-" for char in value).strip("-")
-
-
-def _report_sections(
-    review: SprintReview,
-) -> tuple[tuple[str, tuple[IssueReviewItem, ...]], ...]:
-    sections = [
-        (t("report.completed_issues"), review.completed),
-        (t("report.unfinished_with_time_issues"), review.unfinished_with_time),
-        (t("report.not_started_issues"), review.not_started),
-    ]
-    if review.out_of_sprint:
-        sections.append((t("report.out_of_sprint"), review.out_of_sprint))
-    return tuple(sections)
+    return tuple(
+        ReportTableView(
+            title=t(title),
+            tab_label=t(tab_label),
+            variant=variant,
+            rows=tuple(_issue_row_view(item, jira_base_url) for item in items),
+        )
+        for variant, title, tab_label, items in sections
+    )
 
 
 def _issue_row_view(item: IssueReviewItem, jira_base_url: str) -> IssueRowView:

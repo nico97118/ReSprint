@@ -2,6 +2,7 @@ import pytest
 
 from resprint.frontend.report.reviews import issue_review_count
 from resprint.frontend.report.tables import render_report_sections
+from resprint.frontend.view_models.report.tables import build_report_table_views
 from resprint.models import Issue, IssueReviewItem, SprintReview
 from resprint.reviews import issue_review_inconsistency
 
@@ -55,12 +56,16 @@ def test_warning_uses_report_classification_and_excludes_outside_scope():
         ]
     }
     completed = render_report_sections(
-        SprintReview((item,), (), ()), "https://jira.test", snapshot
+        build_report_table_views(SprintReview((item,), (), ()), "https://jira.test"),
+        snapshot,
     )
     assert "issue-review-warning" in completed
     assert "aria-label=" in completed
     outside = render_report_sections(
-        SprintReview((), (), (), (item,)), "https://jira.test", snapshot
+        build_report_table_views(
+            SprintReview((), (), (), (item,)), "https://jira.test"
+        ),
+        snapshot,
     )
     assert "issue-review-warning" not in outside
     cell = issue_review_count(snapshot, "A-1", True)

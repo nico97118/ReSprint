@@ -15,6 +15,7 @@ from resprint.frontend.report.tables import (
 from resprint.frontend.utils.page import asset_url, render_page
 from resprint.frontend.utils.table import table_css, table_script
 from resprint.frontend.utils.templates import render_template
+from resprint.frontend.view_models.report.tables import build_report_table_views
 from resprint.logging import get_logger
 from resprint.models import Sprint, SprintReview
 
@@ -46,8 +47,9 @@ def _render_html(
 ) -> str:
     logger.info("Rendering HTML report for sprint %s", sprint.name)
     title = sprint.name
-    sections_html = render_report_sections(review, jira_base_url, code_reviews)
-    summary_html = render_report_summary(review)
+    tables = build_report_table_views(review, jira_base_url)
+    sections_html = render_report_sections(tables, code_reviews)
+    summary_html = render_report_summary(tables)
     kpi_section_html = render_kpi_section(review)
     export_json = report_export_json(review, sprint, jql, code_reviews)
     export_markdown = report_export_markdown(

@@ -1,19 +1,21 @@
 <div
-  class="summary summary-{{ tabs | length }}"
+  class="summary summary-{{ tables | length }}"
   role="tablist"
   aria-label="{{ t('report.summary_aria_label') }}"
 >
-  {% for tab in tabs %}
+  {% for table in tables %}
     <button
-      class="summary-item summary-item-{{ tab.variant }}"
+      class="summary-item summary-item-{{ table.variant }}"
       type="button"
       role="tab"
-      aria-selected="{{ 'true' if tab.selected else 'false' }}"
+      id="{{ table.tab_id }}"
+      aria-controls="{{ table.section_id }}"
+      aria-selected="{{ 'true' if loop.first else 'false' }}"
+      tabindex="{{ '0' if loop.first else '-1' }}"
       data-report-tab
-      data-target-panel="{{ tab.panel_id }}"
     >
-      <span class="summary-label">{{ tab.label }}</span>
-      <span class="summary-count">{{ tab.count }}</span>
+      <span class="summary-label">{{ table.tab_label }}</span>
+      <span class="summary-count">{{ table.rows | length }}</span>
     </button>
   {% endfor %}
 </div>
