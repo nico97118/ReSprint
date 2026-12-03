@@ -11,7 +11,7 @@ function activateTab(activeTab) {
   tabPanels.forEach((panel) => {
     panel.hidden = panel.id !== panelId;
     if (!panel.hidden) {
-      panel.dispatchEvent(new Event("report:panel-activated"));
+      panel.dispatchEvent(new Event("report:shown"));
     }
   });
 }
@@ -48,6 +48,17 @@ tabButtons.forEach((button, index) => {
 if (tabButtons.length) {
   activateTab(tabButtons[0]);
 }
+
+document.querySelectorAll("[data-report-disclosure-content]").forEach((content) => {
+  const disclosure = content.parentElement;
+  function showContent() {
+    if (disclosure.open) {
+      content.dispatchEvent(new Event("report:shown"));
+    }
+  }
+  disclosure.addEventListener("toggle", showContent);
+  showContent();
+});
 
 const exportMenu = document.querySelector("[data-report-export]");
 const exportFormats = {

@@ -82,6 +82,7 @@ def _render_html(
         ),
         head_scripts=(asset_url("min/theme.min.js"),),
         scripts=(
+            # Tables and charts subscribe before report.js announces visible content.
             table_script(),
             asset_url("vendor/chartjs/chart.umd.js"),
             asset_url("min/charts.min.js"),

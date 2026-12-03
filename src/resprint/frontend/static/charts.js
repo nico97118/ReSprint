@@ -65,34 +65,32 @@ function durationTooltipLabel(context) {
   return `${context.dataset.label}: ${duration} ${unit}`;
 }
 
-function renderCharts() {
-  if (!window.Chart) {
+function initializeChart(canvas) {
+  const config = parseChartConfig(canvas);
+  if (!config) {
     return;
   }
 
-  document.querySelectorAll("canvas[data-chart-config]").forEach((canvas) => {
-    if (canvas.dataset.chartInitialized === "true") {
-      return;
-    }
+  if (canvas.matches(".time-ratio-chart, .ticket-progress-chart")) {
+    config.options.plugins.tooltip = { enabled: false, external: compactBarTooltip };
+  }
+  if (canvas.matches(".time-ratio-chart, .consumed-time-comparison-chart, .estimate-projection-chart, .issue-type-time-chart")) {
+    config.options.plugins.tooltip = {
+      ...config.options.plugins.tooltip,
+      callbacks: { label: durationTooltipLabel },
+    };
+  }
 
-    const config = parseChartConfig(canvas);
-    if (!config) {
-      return;
-    }
-
-    if (canvas.matches(".time-ratio-chart, .ticket-progress-chart")) {
-      config.options.plugins.tooltip = { enabled: false, external: compactBarTooltip };
-    }
-    if (canvas.matches(".time-ratio-chart, .consumed-time-comparison-chart, .estimate-projection-chart, .issue-type-time-chart")) {
-      config.options.plugins.tooltip = {
-        ...config.options.plugins.tooltip,
-        callbacks: { label: durationTooltipLabel },
-      };
-    }
-
-    new window.Chart(canvas, config);
-    canvas.dataset.chartInitialized = "true";
-  });
+  new window.Chart(canvas, config);
 }
 
-renderCharts();
+if (window.Chart) {
+  document.querySelectorAll("canvas[data-chart-config]").forEach((canvas) => {
+    const disclosureContent = canvas.closest("[data-report-disclosure-content]");
+    if (disclosureContent) {
+      disclosureContent.addEventListener("report:shown", () => initializeChart(canvas), { once: true });
+    } else {
+      initializeChart(canvas);
+    }
+  });
+}

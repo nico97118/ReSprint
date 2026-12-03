@@ -9,7 +9,7 @@
           <span class="kpi-group-title">{{ group.title }}</span>
           <span class="mdi mdi-chevron-down kpi-group-icon" aria-hidden="true"></span>
         </summary>
-        <div class="kpi-group-content">
+        <div class="kpi-group-content" data-report-disclosure-content>
           {% if group.summary_html %}
             {{ group.summary_html | safe }}
           {% endif %}
