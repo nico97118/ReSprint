@@ -35,9 +35,64 @@ prints the expected profile path if the file is missing. The
 variant using environment variables. It also covers dotenv priority, file
 permissions and custom certificate authorities.
 
-For shared hosting, see [Docker deployment](deployment.md). The local server
-is intended for a single workstation and listens on loopback. A shared
-instance requires an authenticated reverse proxy and network isolation.
+The local server listens on loopback and is intended for a single workstation.
+For shared hosting, see [Linux server installation](#install-on-a-linux-server)
+or [Docker deployment](deployment.md).
+
+## Install on a Linux server
+
+On a Linux host with systemd and Python 3.11 or later, install ReSprint with
+the `server` extra, which adds Gunicorn. Make sure your Python installation
+includes `venv` and `pip`. Replace `VERSION` with the PyPI release you want
+to deploy.
+
+```bash
+sudo useradd --system --user-group --no-create-home resprint
+sudo install -d -o root -g resprint -m 0750 /etc/resprint
+sudo python3 -m venv /opt/resprint/venv
+sudo /opt/resprint/venv/bin/python -m pip install 'resprint[server]==VERSION'
+```
+
+Set up `/etc/resprint/settings.toml` with owner `root:resprint` and mode
+`0640`. Create `/etc/resprint/credentials.env` owned by root with mode
+`0600`. Add `JIRA_API_TOKEN` and, if enabled, `PHORGE_API_TOKEN` to that file
+as `KEY=value` entries. See the [configuration guide](configuration.md) for
+profile settings, credentials and custom certificate authorities.
+
+Save this unit as `/etc/systemd/system/resprint.service`.
+
+```ini
+[Unit]
+Description=ReSprint
+
+[Service]
+User=resprint
+Group=resprint
+Environment=RESPRINT_CONFIG=/etc/resprint/settings.toml
+EnvironmentFile=/etc/resprint/credentials.env
+ExecStart=/opt/resprint/venv/bin/gunicorn --bind 127.0.0.1:5000 --workers 2 --timeout 300 --no-control-socket resprint.frontend.wsgi:create_application()
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now resprint.service
+curl --fail http://127.0.0.1:5000/healthz
+sudo journalctl -u resprint.service
+```
+
+The health endpoint checks that the web process responds independently of
+Jira, Tempo and Phorge. For users to access the service, put it behind an
+authenticated HTTPS reverse proxy on the same host and keep Gunicorn bound
+to loopback. Allow enough time at the proxy for report generation and omit
+query strings from its access logs. Viewers use the configured Jira account's
+permissions.
+
+To update, install the new pinned version in the same virtual environment,
+run `sudo systemctl restart resprint.service` and check `/healthz` again.
 
 ## Install a GitHub release wheel
 

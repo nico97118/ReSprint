@@ -64,7 +64,8 @@ uv tool install resprint
 
 Create a [configuration profile](docs/configuration.md), then run `resprint`
 to start the local web interface.
-For a server deployment, use the [Docker guide](docs/deployment.md).
+For shared hosting, see [Linux server installation](docs/installation.md#install-on-a-linux-server)
+or [Docker deployment](docs/deployment.md).
 The [installation guide](docs/installation.md) covers platform qualification,
 updates, removal and installation from a GitHub release wheel.
 
