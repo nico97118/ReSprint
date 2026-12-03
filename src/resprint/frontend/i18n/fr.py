@@ -74,7 +74,7 @@ TRANSLATIONS = {
         "Un sprint_id est requis sans requête JQL"
     ),
     "report.incomplete_explicit_sprint_period": (
-        "--sprint-start et --sprint-end doivent être fournis ensemble"
+        "Les dates de début et de fin doivent être fournies ensemble"
     ),
     "report.missing_sprint_id_without_explicit_dates": (
         "Un sprint_id est requis sans dates de début et de fin explicites"

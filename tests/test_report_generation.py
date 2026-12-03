@@ -4,6 +4,7 @@ import pytest
 import requests
 
 from resprint.config import Settings
+from resprint.frontend.i18n import configure_language
 from resprint.frontend.view_models.report.tables import build_report_table_views
 from resprint.models import (
     Issue,
@@ -16,7 +17,7 @@ from resprint.models import (
     TempoWorklog,
     UserIdentity,
 )
-from resprint.report import build_report
+from resprint.report import _resolve_sprint, build_report
 
 
 class FakeJiraClient:
@@ -1111,3 +1112,18 @@ def test_combined_jql_stays_scoped_to_sprint_and_worklogs_can_match_by_issue_id(
     assert context.jql is None
     assert context.review.completed[0].tempo_seconds == 3600
     assert context.review.out_of_sprint == ()
+
+
+def test_resolve_sprint_uses_explicit_dates_without_agile_lookup() -> None:
+    jira = FakeJiraClient()
+    sprint = _resolve_sprint(
+        jira, 456, date(2026, 5, 2), date(2026, 5, 16), "May iteration"
+    )
+
+    assert sprint == Sprint(456, "May iteration", date(2026, 5, 2), date(2026, 5, 16))
+
+
+def test_resolve_sprint_requires_start_and_end_together() -> None:
+    configure_language("en")
+    with pytest.raises(ValueError, match="must be provided together"):
+        _resolve_sprint(FakeJiraClient(), 456, date(2026, 5, 1), None, None)

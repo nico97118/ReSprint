@@ -172,6 +172,9 @@ class ExportParser(HTMLParser):
 parser = ExportParser()
 parser.feed(report)
 data = json.loads(parser.data)
+assert len(data['completed']) == 4
+assert len(data['code_reviews']['items']) == 8
+assert data['code_reviews']['counts']['unknown'] == 1
 heavy = next(item for item in data['completed'] if item['key'] == 'ABC-12')
 assert heavy['total_seconds'] == 111600
 assert len(heavy['comments']) == 3
@@ -190,18 +193,6 @@ for (( attempt=0; attempt<20; attempt++ )); do
   sleep 1
 done
 test "$health" = healthy
-docker run --rm "${runtime_args[@]}" "$image" \
-  resprint --sprint-id 456 --tempo-team-id 42 --format json > "$scratch/report.json"
-python3 - "$scratch/report.json" <<'PY'
-import json
-import sys
-
-with open(sys.argv[1], encoding='utf-8') as stream:
-    report = json.load(stream)
-assert len(report['completed']) == 4
-assert len(report['code_reviews']['items']) == 8
-assert report['code_reviews']['counts']['unknown'] == 1
-PY
 docker stop --time 10 "$container" >/dev/null
 test "$(docker inspect --format '{{.State.ExitCode}}' "$container")" = 0
 docker rm "$container" >/dev/null

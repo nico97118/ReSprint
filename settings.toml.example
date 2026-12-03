@@ -10,7 +10,7 @@ base_url = "https://jira.example.com"
 # Optional plaintext token. Prefer the environment for managed deployments.
 # api_token = "your-jira-api-token"
 
-# Project key used to list boards in the web UI; optional for CLI reports
+# Project key used to list boards in the web UI
 project_key = "ABC"
 
 # REST API version: "2" or "3"
@@ -32,7 +32,6 @@ hours_per_day = 7
 # done_status_categories = ["done"]
 
 # Minimum total period time for an unfinished issue to appear, in seconds
-# CLI --min-hours overrides this threshold
 min_seconds = 1
 
 # Logging level – one of "debug", "info", "warning", "error", "critical"

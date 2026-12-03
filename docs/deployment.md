@@ -61,17 +61,7 @@ isolated from other access, restrict access to the proxy, and use log formats
 that omit query strings. Viewers use the configured Jira account's permissions.
 The local Waitress protections do not replace these hosting controls.
 
-The same image can run CLI exports by overriding the server command:
-
-```bash
-docker run --rm --env-file .env \
-  --env RESPRINT_CONFIG=/app/settings.toml \
-  --mount "type=bind,source=$PWD/settings.toml,target=/app/settings.toml,readonly" \
-  resprint:local resprint --sprint-id 456 --tempo-worker alice --format json \
-  > report.json
-```
-
 To run the image checks locally, use `bash scripts/docker-smoke.sh resprint:local`.
 CI builds the image and runs the same checks for the non-root runtime, assets,
-full web report and JSON CLI export against local Jira/Tempo and Phorge
+full web report and its embedded JSON export against local Jira/Tempo and Phorge
 fixtures. No real service is contacted.
