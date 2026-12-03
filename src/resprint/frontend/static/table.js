@@ -1,6 +1,6 @@
 const collator = new Intl.Collator("fr", { numeric: true, sensitivity: "base" });
 
-document.querySelectorAll("[data-enhanced-table]").forEach((section) => {
+function initializeTable(section) {
   const input = section.querySelector("[data-table-search]");
   const filters = Array.from(section.querySelectorAll("[data-table-filter]"));
   const table = section.querySelector("table");
@@ -175,6 +175,14 @@ document.querySelectorAll("[data-enhanced-table]").forEach((section) => {
   });
 
   applyTableFilters();
+}
+
+document.querySelectorAll("[data-enhanced-table]").forEach((section) => {
+  if (section.hasAttribute("data-report-panel")) {
+    section.addEventListener("report:panel-activated", () => initializeTable(section), { once: true });
+  } else {
+    initializeTable(section);
+  }
 });
 
 document.addEventListener("click", (event) => {

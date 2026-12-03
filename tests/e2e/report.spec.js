@@ -102,6 +102,22 @@ test('ticket tabs support keyboard navigation and preserve each panel state', as
   await expect(panel.locator('[data-table-row]:visible')).toHaveCount(1);
 });
 
+test('a ticket table filters on first opening and keeps its search on return', async ({ page }) => {
+  await page.goto(reportURL);
+  const started = page.getByRole('tab', { name: /Non terminés avec temps/ });
+  await started.click();
+  const panel = page.getByRole('tabpanel');
+  const search = panel.getByRole('searchbox');
+  await search.fill('ABC-2');
+  await expect(panel.locator('[data-table-row]:visible')).toHaveCount(1);
+
+  await page.getByRole('tab', { name: /Tickets terminés/ }).click();
+  await expect(page.getByRole('tabpanel').getByRole('searchbox')).toHaveValue('');
+  await started.click();
+  await expect(search).toHaveValue('ABC-2');
+  await expect(panel.locator('[data-table-row]:visible')).toHaveCount(1);
+});
+
 test('search updates rows, totals and empty state and collapses hidden details', async ({ page }) => {
   const panel = await completedPanel(page);
   const row = panel.locator('[data-table-row]').filter({ has: page.getByRole('link', { name: 'ABC-12', exact: true, includeHidden: true }) });
