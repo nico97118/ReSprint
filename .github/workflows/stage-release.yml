@@ -58,20 +58,13 @@ jobs:
           qualified=false
           for run in $runs; do
             jobs=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=all")
-            if jq -e '
-              [.[].jobs[] | select(.conclusion == "success") | .name] as $passed |
-              [
-                "Lint and frontend assets", "Python 3.11 tests and coverage",
-                "Python 3.13 tests and coverage", "Python 3.14 tests and coverage",
-                "Playwright GUI", "Docker build and smoke test"
-              ] | all(. as $name | $passed | index($name) != null)
-            ' <<< "$jobs" >/dev/null; then
+            if jq -e 'any(.[].jobs[]; .name == "Full release CI" and .conclusion == "success")' <<< "$jobs" >/dev/null; then
               qualified=true
               break
             fi
           done
           if [[ "$qualified" != true ]]; then
-            echo "Full push CI must succeed on $RELEASE_SHA before staging. Rerun its push CI." >&2
+            echo "The Full release CI check must succeed on the push for $RELEASE_SHA before staging." >&2
             exit 1
           fi
           git switch --detach "$RELEASE_SHA"

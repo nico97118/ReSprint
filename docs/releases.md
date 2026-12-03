@@ -113,10 +113,11 @@ remain stable on GitHub.
 2. After a successful push CI run, **Queue release staging** checks for a
    pending Release Please PR merged at that exact SHA. It dispatches
    **Stage a GitHub Release** on the branch that passed CI. Ordinary pushes
-   and PR CI runs do not stage a release. The staging workflow checks push
-   CI again and requires one matching Release Please candidate. For recovery
-   or a release merged before automatic staging was enabled, dispatch
-   **Stage a GitHub Release** manually with the full merge SHA.
+   and PR CI runs do not stage a release. The staging workflow requires the
+   **Full release CI** check on the successful push run for that exact SHA
+   and one matching Release Please candidate. If the dispatch was missed,
+   run **Stage a GitHub Release** manually with the full merge SHA. The
+   candidate's push CI must already include the **Full release CI** check.
 3. The workflow builds a wheel and sdist with `uv build --no-sources`, generates
    SHA-256 checksums, and qualifies those same files on Linux. For advisory
    checks on macOS ARM64, macOS Intel and Windows x64, run the separate manual
