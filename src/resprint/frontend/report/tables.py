@@ -21,51 +21,35 @@ from resprint.frontend.utils.templates import render_template
 from resprint.frontend.view_models.report.tables import (
     IssueRowView,
     ReportTableView,
-    build_report_table_views,
-    build_summary_tabs,
 )
 from resprint.logging import get_logger
-from resprint.models import SprintReview
 
 logger = get_logger(__name__)
 
 
 def render_report_sections(
-    review: SprintReview, jira_base_url: str, code_reviews: dict | None = None
+    tables: tuple[ReportTableView, ...], code_reviews: dict | None = None
 ) -> str:
-    tables = build_report_table_views(review, jira_base_url)
     logger.debug(
         "HTML report sections: %s",
         [(table.title, len(table.rows)) for table in tables],
     )
-    return "\n".join(
-        _render_html_section(
-            table,
-            code_reviews,
-            {item.issue.key for item in review.out_of_sprint},
-            {item.issue.key for item in review.completed},
-        )
-        for table in tables
-    )
+    return "\n".join(_render_html_section(table, code_reviews) for table in tables)
 
 
-def render_report_summary(review: SprintReview) -> str:
-    tabs = build_summary_tabs(review)
-    return render_template("components/report/summary.html", tabs=tabs)
+def render_report_summary(tables: tuple[ReportTableView, ...]) -> str:
+    return render_template("components/report/summary.html", tables=tables)
 
 
 def _render_html_section(
     table: ReportTableView,
     code_reviews: dict | None = None,
-    outside_keys: set[str] | None = None,
-    completed_keys: set[str] | None = None,
 ) -> str:
     if not table.rows:
         logger.debug("Rendering empty HTML report section '%s'", table.title)
         return render_template(
             "components/report/empty_section.html",
-            section_id=table.section_id,
-            title=table.title,
+            table=table,
         )
 
     logger.debug(
@@ -77,8 +61,8 @@ def _render_html_section(
         _html_row(
             row,
             code_reviews,
-            row.key in (outside_keys or set()),
-            row.key in completed_keys if completed_keys is not None else None,
+            outside=table.variant == "out-of-sprint",
+            is_done=table.variant == "completed",
         )
         for row in table.rows
     ]
@@ -102,6 +86,9 @@ def _render_html_section(
         section_attributes={
             "data-report-table": "",
             "data-report-panel": "",
+            "role": "tabpanel",
+            "aria-labelledby": table.tab_id,
+            "tabindex": "0",
         },
     )
 

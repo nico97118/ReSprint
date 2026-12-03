@@ -21,7 +21,7 @@ async function completedPanel(page) {
   await page.goto(reportURL);
   const tab = page.getByRole('tab', { name: /Tickets terminés/ });
   await expect(tab).toHaveAttribute('aria-selected', 'true');
-  return page.locator(`#${await tab.getAttribute('data-target-panel')}`);
+  return page.locator(`#${await tab.getAttribute('aria-controls')}`);
 }
 
 test('sprint selection and selected workers reach the generated report', async ({ page }) => {
@@ -69,11 +69,37 @@ test('tabs select exactly one panel and charts initialize', async ({ page }) => 
     await tab.click();
     await expect(tab).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('[data-report-panel]:visible')).toHaveCount(1);
-    await expect(page.locator(`#${await tab.getAttribute('data-target-panel')}`)).toBeVisible();
+    await expect(page.locator(`#${await tab.getAttribute('aria-controls')}`)).toBeVisible();
   }
   await expect.poll(() => page.locator('canvas[data-chart-config]').evaluateAll(
     (canvases) => canvases.length > 0 && canvases.every((canvas) => !!window.Chart.getChart(canvas)),
   )).toBe(true);
+});
+
+test('ticket tabs support keyboard navigation and preserve each panel state', async ({ page }) => {
+  const panel = await completedPanel(page);
+  const tabs = page.getByRole('tab');
+  const first = tabs.first();
+  const last = tabs.last();
+  const search = panel.getByRole('searchbox');
+  await search.fill('ABC-12');
+  await first.focus();
+
+  await page.keyboard.press('ArrowLeft');
+  await expect(last).toBeFocused();
+  await expect(last).toHaveAttribute('aria-selected', 'true');
+  await expect(first).toHaveAttribute('tabindex', '-1');
+  await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', await last.getAttribute('id'));
+
+  await page.keyboard.press('ArrowRight');
+  await expect(first).toBeFocused();
+  await expect(search).toHaveValue('ABC-12');
+
+  await page.keyboard.press('End');
+  await expect(last).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(first).toBeFocused();
+  await expect(panel.locator('[data-table-row]:visible')).toHaveCount(1);
 });
 
 test('search updates rows, totals and empty state and collapses hidden details', async ({ page }) => {
