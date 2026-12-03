@@ -15,8 +15,7 @@ The command starts the web UI on `127.0.0.1` and local HTTP fixtures on free
 loopback ports. It ignores local `settings.toml`, `.env` and production tokens;
 all settings and credentials are fictional and held in memory. Ctrl+C or
 SIGTERM stops the web server and both fixture services. Nothing is written to
-the working directory. The demo flag serves the web interface; choose the
-report scope in the UI rather than passing CLI export options to `--demo`.
+the working directory. Choose the report scope in the web interface.
 
 ## Dataset
 
@@ -61,4 +60,4 @@ uv run --locked --no-dev python -m resprint.demo.mock_phorge --port 8001
 The Jira fixture also serves Tempo. Its expected Jira token and the Phorge
 fixture token are both `resprint-demo`. The review field is
 `customfield_reviews`. The Docker smoke test uses these same fixtures to check
-a full report and CLI export without external services.
+a full web report and its embedded JSON export without external services.

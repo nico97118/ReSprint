@@ -1,7 +1,7 @@
 # Working on ReSprint
 
 ReSprint builds sprint review reports from Jira and Tempo, with optional Phorge
-review data. The `resprint` CLI and Flask web app share the report pipeline.
+review data. The `resprint` command launches the Flask web app.
 Start with [CONTRIBUTING.md](CONTRIBUTING.md) for setup and repository conventions.
 
 ## Where changes belong
@@ -9,9 +9,9 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md) for setup and repository conventio
 - Put service API calls and response parsing in `src/resprint/helpers/`. Use
   `report.py` for report orchestration and `models.py`, `analysis.py` and
   `reviews.py` for shared data and rules. Keep Flask and HTML out of this layer.
-- Make shared behavior changes in the report pipeline so the CLI and web app
-  agree. Check affected JSON and Markdown exports in `exporters/` and HTML
-  rendering in `frontend/`. Update both English and French strings in
+- Make shared behavior changes in the report pipeline so the web report and its
+  exports agree. Check affected JSON and Markdown exports in `exporters/` and
+  HTML rendering in `frontend/`. Update both English and French strings in
   `frontend/i18n/` when changing translated UI text.
 - Preserve configuration compatibility. The implicit lookup prefers
   `settings.toml` and falls back to `setting.toml` only if the preferred file

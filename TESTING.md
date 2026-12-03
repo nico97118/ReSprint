@@ -28,7 +28,7 @@ Docker smoke tests require Docker, Bash, host `python3` and OpenSSL.
 | Python without integration marker | `tests/test_*.py`, excluding `test_demo.py` | Fakes, monkeypatching, temporary files, Flask test clients; Node.js for duration checks | Classification, configuration, client contracts, exports, rendering and error handling. |
 | Python integration | [tests/test_demo.py](tests/test_demo.py) | Real HTTP clients, loopback fixture servers, CLI subprocesses | Complete reports, API payloads, pagination, demo lifecycle and isolation. |
 | Browser | [tests/e2e/report.spec.js](tests/e2e/report.spec.js) | Playwright browsers and an owned demo process | Navigation, filtering, sorting, charts, details, exports and theme behavior. |
-| Docker smoke | [scripts/docker-smoke.sh](scripts/docker-smoke.sh) | Built image, temporary Docker network, Jira/Tempo and Phorge containers | Packaged runtime, assets, web report and CLI export. |
+| Docker smoke | [scripts/docker-smoke.sh](scripts/docker-smoke.sh) | Built image, temporary Docker network, Jira/Tempo and Phorge containers | Packaged runtime, assets, web report and its embedded export. |
 
 ## Python tests
 
@@ -174,8 +174,7 @@ mount. Upstream fixtures listen on port 8000 inside their containers; the web
 application publishes container port 5000 on a free host loopback port.
 
 Checks cover UID 10001, CLI availability, health probes, bundled assets,
-participant selection, a web report and its embedded JSON, and a CLI JSON
-export. Assertions include pagination totals, out-of-sprint issues and review
+participant selection, a web report and its embedded JSON export. Assertions include pagination totals, out-of-sprint issues and review
 readiness. No real Jira, Tempo or Phorge service is contacted.
 
 An EXIT trap prints service logs on failure and removes service containers,

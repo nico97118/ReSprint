@@ -274,6 +274,7 @@ def report(url, version, *, full=False):
         )
     assert fetch(url + "/assets/min/common.min.css")
     assert fetch(url + "/assets/min/report.min.js")
+    return html
 
 
 def app(command, version, cwd, env, *, full=False, default_port=False):
@@ -287,7 +288,7 @@ def app(command, version, cwd, env, *, full=False, default_port=False):
         env,
         stop=143,
     ) as url:
-        report(url, version, full=full)
+        return report(url, version, full=full)
 
 
 def verify_version(command, version, cwd, env):
@@ -433,12 +434,12 @@ def tool_journey(root, env, python, cli, candidate, previous, source_dir, versio
         "UV_TOOL_BIN_DIR": str(tool_bin),
         "UV_PYTHON": sys.executable,
         "UV_PYTHON_DOWNLOADS": "never",
-        "UV_NO_INDEX": "1",
+        "UV_OFFLINE": "1",
         "UV_FIND_LINKS": str(wheelhouse),
         "UV_PRERELEASE": "allow",
         "PATH": os.pathsep.join(filter(None, (str(tool_bin), env["PATH"]))),
     }
-    run([UV, "tool", "install", "resprint"], cwd, tools_env)
+    run([UV, "tool", "install", "--no-index", "resprint"], cwd, tools_env)
     verify_version([tool], "0.0.0", cwd, tools_env)
 
     ports = [free_port(), free_port()]
@@ -476,23 +477,12 @@ def tool_journey(root, env, python, cli, candidate, previous, source_dir, versio
         settings.write_text(profile(jira, phorge, tokens=True), encoding="utf-8")
         certificate.write_bytes(ca)
         secrets.write_text("# Retain this profile-local file\n", encoding="utf-8")
-        app([tool], "0.0.0", cwd, tools_env, full=True)
-        run(
-            [
-                tool,
-                "--sprint-id",
-                "456",
-                "--tempo-team-id",
-                "42",
-                "--format",
-                "json",
-                "--output",
-                export,
-            ],
-            cwd,
-            tools_env,
-        )
-        assert len(json.loads(export.read_text(encoding="utf-8"))["completed"]) == 4
+        html = app([tool], "0.0.0", cwd, tools_env, full=True)
+        _, marker, payload = html.partition('id="report-export-json">')
+        assert marker, "Missing JSON export in the web report"
+        exported_json = payload.split("</script>", 1)[0]
+        assert len(json.loads(exported_json)["completed"]) == 4
+        export.write_text(exported_json, encoding="utf-8")
         protected = {
             file: file.read_bytes() for file in (settings, certificate, secrets, export)
         }
@@ -500,18 +490,21 @@ def tool_journey(root, env, python, cli, candidate, previous, source_dir, versio
         shutil.copy2(candidate, wheelhouse)
         uvx_env = tools_env | {"UV_TOOL_DIR": str(root / "uvx-tools")}
         verify_version(
-            [UVX, "--quiet", "--from", candidate, "resprint"], version, cwd, uvx_env
+            [UVX, "--quiet", "--no-index", "--from", candidate, "resprint"],
+            version,
+            cwd,
+            uvx_env,
         )
         demo_port = free_port()
         with http_process(
-            [UVX, "resprint", "--demo", "--port", str(demo_port)],
+            [UVX, "--no-index", "resprint", "--demo", "--port", str(demo_port)],
             f"http://127.0.0.1:{demo_port}",
             cwd,
             uvx_env,
             group=True,
         ) as url:
             report(url, version)
-        run([UV, "tool", "upgrade", "resprint"], cwd, tools_env)
+        run([UV, "tool", "upgrade", "--no-index", "resprint"], cwd, tools_env)
         verify_version([tool], version, cwd, tools_env)
         app([tool], version, cwd, tools_env, full=True, default_port=True)
         run([UV, "tool", "uninstall", "resprint"], cwd, tools_env)
@@ -519,10 +512,10 @@ def tool_journey(root, env, python, cli, candidate, previous, source_dir, versio
         assert all(
             file.read_bytes() == contents for file, contents in protected.items()
         )
-        run([UV, "tool", "install", "resprint"], cwd, tools_env)
+        run([UV, "tool", "install", "--no-index", "resprint"], cwd, tools_env)
         verify_version([tool], version, cwd, tools_env)
         app([tool], version, cwd, tools_env, full=True)
-        run([UV, "tool", "install", "--force", candidate], cwd, tools_env)
+        run([UV, "tool", "install", "--no-index", "--force", candidate], cwd, tools_env)
         verify_version([tool], version, cwd, tools_env)
         assert all(
             file.read_bytes() == contents for file, contents in protected.items()

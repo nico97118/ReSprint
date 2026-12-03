@@ -4,10 +4,10 @@
 
 ## Configuration files
 
-ReSprint reads one TOML profile. The web server, CLI exports and Gunicorn
-use the same order:
+ReSprint reads one TOML profile. The local web launcher and Gunicorn use the
+same order:
 
-1. `resprint --config /path/to/settings.toml` for CLI invocations.
+1. `resprint --config /path/to/settings.toml` for the local web launcher.
 2. The `RESPRINT_CONFIG` environment variable.
 3. The user configuration directory returned by platformdirs.
 4. The current directory, with a compatibility warning at startup.
@@ -78,7 +78,7 @@ The integration stays disabled with a warning when a required value is absent.
 | Key under `[jira]` | Default | Purpose |
 | --- | --- | --- |
 | `base_url` | Required | Jira instance URL, for example `https://jira.example.com`. |
-| `project_key` | Unset | Project used to list boards in the web UI; optional for CLI reports. |
+| `project_key` | Unset | Project used to list boards in the web UI. |
 | `rest_api_version` | `"2"` | Issue REST API version: `"2"` or `"3"`. Use `"2"` for Data Center. |
 | `api_token` | Unset | Optional Bearer token, with the priority listed above. |
 | `ca_bundle` | Requests CA bundle | Optional certificate file for Jira and Tempo HTTPS requests. |
@@ -105,7 +105,7 @@ Configure environment-level CA overrides consistently with per-service files.
 | --- | --- | --- |
 | `hours_per_day` | `7` | Working hours per displayed day; positive fractional values such as `7.5` are supported. |
 | `done_status_categories` | `["done"]` | Jira status category keys treated as completed. |
-| `min_seconds` | `1` | Minimum total period time for an unfinished issue to appear; CLI `--min-hours` overrides this threshold. |
+| `min_seconds` | `1` | Minimum total period time for an unfinished issue to appear. |
 | `language` | `"fr"` | Display language: `"fr"` or `"en"`. |
 | `log_level` | `"warning"` | `debug`, `info`, `warning`, `error` or `critical`. |
 | `out_of_sprint_analysis` | `false` | Load detailed activity and complete Jira worklogs for out-of-scope issues. The section itself is available without this enrichment. |
@@ -127,8 +127,8 @@ it, their available totals are based on the selected period worklogs.
 
 ## Logging
 
-Logs go to stderr, leaving CLI report output on stdout. Set `log_level = "info"`
-to follow report generation or `"debug"` for detailed diagnostics.
+Logs go to stderr. Set `log_level = "info"` to follow report generation or
+`"debug"` for detailed diagnostics.
 
 | Level | Meaning |
 | --- | --- |

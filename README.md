@@ -4,8 +4,8 @@ Prepare Jira sprint reviews with a clear view of completed work, unfinished
 issues with time logged, and work outside the sprint.
 
 ReSprint combines Jira issues with Tempo worklogs for the participants you select.
-Use the local web interface to explore a report, or generate Markdown and JSON
-from the command line. An optional Phorge integration adds the current state of
+Use the local web interface to explore a report and download it as Markdown or
+JSON. An optional Phorge integration adds the current state of
 linked Differential reviews.
 
 - Analyze a Jira sprint or a custom period defined by a JQL query.
@@ -89,40 +89,6 @@ should contribute to the report. `jira.project_key` is needed to list boards. Us
 The report provides charts, expandable issue details, search and filters. The
 **Export** button downloads the displayed data as JSON or Markdown.
 
-### Command line
-
-Generate a sprint review as Markdown:
-
-```bash
-resprint --sprint-id 456 --tempo-worker alice --output review.md
-```
-
-Replace `456` with your Jira sprint ID and `alice` with a Tempo worker key from
-your instance. Repeat `--tempo-worker` for multiple participants, or use
-`--tempo-team-id 42` for a whole team. A participant or team selection is required
-for every report.
-
-Analyze a custom period:
-
-```bash
-resprint \
-  --sprint-start 2026-05-01 \
-  --sprint-end 2026-05-15 \
-  --sprint-name "May iteration" \
-  --jql 'project = ABC AND fixVersion = "2026.05"' \
-  --tempo-worker alice --tempo-worker bob \
-  --format json --output review.json
-```
-
-With `--sprint-id`, an additional `--jql` narrows the sprint scope. Without a
-sprint ID, JQL and both dates are required. Use `--min-hours 2` to include
-unfinished issues with at least two hours logged during the period.
-
-Markdown is the default format. Omit `--output` to write to stdout, or use
-`--format json` for structured data. `--format html` is also available, but its
-output references `/assets/...` and requires the application's assets to be
-served at that path; it is not a self-contained HTML file.
-
 Run `resprint --help` for all options.
 
 ## Understanding the report
@@ -131,7 +97,7 @@ The main issue sections are:
 
 - **Completed:** issues in the configured done status categories.
 - **Unfinished with time:** other issues with period time at or above the
-  configured threshold (one second by default, overridden by `--min-hours`).
+  threshold set by `report.min_seconds` (one second by default).
 - **Not started:** issues in Jira's `new` status category below that threshold.
 - **Out of sprint:** issues with time logged by the selected participants during
   the period, outside the sprint or JQL scope.
@@ -141,8 +107,8 @@ sections. The report highlights issues for discussion using these selection rule
 
 Jira supplies issue details and total worklogs; Tempo supplies period time for
 the selected participants. Displayed durations use working days, hours and minutes,
-with seven hours per working day by default. JSON retains explicit seconds/hours fields, and
-`--min-hours` is always expressed in hours.
+with seven hours per working day by default. JSON retains explicit seconds and
+hours fields.
 
 Reports reflect data available when generated. In particular, the optional
 Phorge recap shows current review states even for a past sprint. Optional data
@@ -153,7 +119,7 @@ loads can fail while leaving a usable report; consult the logs for warnings.
 - [Installation, platforms and updates](docs/installation.md)
 - [Configuration and troubleshooting](docs/configuration.md)
 - [Phorge review recap and readiness rules](docs/phorge.md)
-- [Docker deployment and CLI exports](docs/deployment.md)
+- [Docker deployment](docs/deployment.md)
 - [Demo dataset and local API fixtures](docs/demo.md)
 - [Development and frontend assets](CONTRIBUTING.md)
 - [Testing infrastructure and commands](TESTING.md)
