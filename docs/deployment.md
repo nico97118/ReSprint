@@ -2,18 +2,27 @@
 
 [Back to README](../README.md)
 
-Build the image from the repository root, then mount your existing
-`settings.toml` read-only and provide API tokens at runtime:
+Published stable releases are available from [GitHub Container Registry][ghcr]
+once the release image has been published. The same version tag supports
+Linux amd64 and arm64. Set `VERSION` to the release version without the leading
+`v`, then pull the image and start it with your existing configuration.
+
+[ghcr]: https://github.com/nico97118/ReSprint/pkgs/container/resprint
 
 ```bash
-docker build -t resprint:local .
+VERSION=1.3.0
+IMAGE="ghcr.io/nico97118/resprint:$VERSION"
+docker pull "$IMAGE"
 docker run -d --name resprint \
   --publish 127.0.0.1:5000:5000 \
   --env-file .env \
   --env RESPRINT_CONFIG=/app/settings.toml \
   --mount "type=bind,source=$PWD/settings.toml,target=/app/settings.toml,readonly" \
-  resprint:local
+  "$IMAGE"
 ```
+
+To build from source, run `docker build -t resprint:local .` from the
+repository root and set `IMAGE=resprint:local` for the same run command.
 
 Open `http://127.0.0.1:5000/`. Use `docker logs resprint` for startup and
 access logs, and `curl --fail http://127.0.0.1:5000/healthz` to check the web
@@ -51,7 +60,7 @@ docker run -d --name resprint \
   --env RESPRINT_CONFIG=/app/settings.toml \
   --env 'GUNICORN_CMD_ARGS=--bind=0.0.0.0:5000 --workers=2 --timeout=600 --no-control-socket --access-logfile=- --error-logfile=-' \
   --mount "type=bind,source=$PWD/settings.toml,target=/app/settings.toml,readonly" \
-  resprint:local
+  "$IMAGE"
 ```
 
 Keep port 5000 inside the container for the built-in health check. For shared

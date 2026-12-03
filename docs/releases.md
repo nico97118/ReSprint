@@ -271,6 +271,28 @@ env -i PATH="$PATH" HOME="$HOME" uv --no-config pip install \
 "$scratch/venv/bin/resprint" --demo
 ```
 
+## Publish the container to GHCR
+
+Publishing a stable GitHub Release with a canonical `vMAJOR.MINOR.PATCH` tag
+runs **Publish container to GHCR** when the workflow is present at the tag.
+Each native Linux runner builds from the release commit, checks the installed
+version and runs the Docker smoke test. The publication job uploads those
+tested images using `GITHUB_TOKEN` with `packages: write`. The two architecture
+tags are published first. The version tag, such as
+`ghcr.io/nico97118/resprint:1.3.0`, is then published as an index referencing
+their digests.
+
+After the first successful upload, set the **resprint** container package
+visibility to **Public** in GitHub Packages. Verify an anonymous
+`docker pull ghcr.io/nico97118/resprint:VERSION` with the published version
+before announcing its availability. If a package already exists, grant this
+repository write access in the package's Actions settings.
+
+If the event was missed, dispatch **Publish container to GHCR** from `dev` with
+the published release tag. If an upload failed, rerun the failed job to reuse
+the images from the same run while its artifacts are available. See the
+[deployment guide](deployment.md) for user commands.
+
 ## Qualification
 
 The read-only [distribution qualification workflow](../.github/workflows/qualify-distributions.yml)
