@@ -1,0 +1,131 @@
+name: Publish container to GHCR
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published stable GitHub Release tag, for example v1.3.0
+        required: true
+        type: string
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  release:
+    if: >-
+      (github.event_name == 'release' && !github.event.release.prerelease) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      commit: ${{ steps.release.outputs.commit }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - name: Verify published stable release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo 'Expected a stable vMAJOR.MINOR.PATCH tag.'
+            exit 1
+          fi
+          release=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --json isDraft,isPrerelease,tagName \
+            --jq '[.isDraft,.isPrerelease,.tagName] | @tsv')
+          [[ "$release" == "$(printf 'false\tfalse\t%s' "$TAG")" ]]
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" \
+            --jq 'select(.object.type == "commit") | .object.sha')
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            [[ "$commit" == "$GITHUB_SHA" ]]
+          fi
+          printf 'commit=%s\nversion=%s\n' "$commit" "${TAG#v}" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: release
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+      COMMIT: ${{ needs.release.outputs.commit }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ needs.release.outputs.commit }}
+          persist-credentials: false
+      - name: Build and verify the release image
+        run: |
+          docker buildx build --load --provenance=false --platform "linux/$ARCH" --tag "resprint:$ARCH" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$COMMIT" \
+            --label "org.opencontainers.image.version=$VERSION" .
+          docker run --rm "resprint:$ARCH" python -c \
+            'from importlib.metadata import version; import sys; assert version("resprint") == sys.argv[1]' "$VERSION"
+          bash scripts/docker-smoke.sh "resprint:$ARCH"
+          docker save --output "resprint-$ARCH.tar" "resprint:$ARCH"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: resprint-image-${{ matrix.arch }}
+          path: resprint-${{ matrix.arch }}.tar
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [release, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: ghcr-resprint-${{ needs.release.outputs.version }}
+      cancel-in-progress: false
+    permissions:
+      packages: write
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: resprint-image-*
+          merge-multiple: true
+      - name: Publish tested images and their multi-platform index
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+          trap 'docker logout ghcr.io' EXIT
+          refs=()
+          for arch in amd64 arm64; do
+            docker load --input "resprint-$arch.tar"
+            [[ "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "resprint:$arch")" == "linux/$arch" ]]
+            tag="$image:$VERSION-$arch"
+            docker tag "resprint:$arch" "$tag"
+            push_output=$(docker push "$tag")
+            printf '%s\n' "$push_output"
+            digest=$(awk '$2 == "digest:" { print $3 }' <<< "$push_output")
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            refs+=("$image@$digest")
+          done
+          docker buildx imagetools create --tag "$image:$VERSION" "${refs[@]}"
+          docker buildx imagetools inspect --raw "$image:$VERSION" |
+            jq -e '[.manifests[].platform | .os + "/" + .architecture] | sort == ["linux/amd64", "linux/arm64"]'
+          printf 'Published `%s:%s` for Linux amd64 and arm64.\n' "$image" "$VERSION" >> "$GITHUB_STEP_SUMMARY"
