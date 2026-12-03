@@ -278,10 +278,12 @@ Publishing a stable GitHub Release with a canonical `vMAJOR.MINOR.PATCH` tag
 runs **Publish container to GHCR** when the workflow is present at the tag.
 Each native Linux runner builds from the release commit, checks the installed
 version and runs the Docker smoke test. The publication job uploads those
-tested images using `GITHUB_TOKEN` with `packages: write`. The two architecture
-tags are published first. The version tag, such as
-`ghcr.io/nico97118/resprint:1.3.0`, is then published as an index referencing
-their digests.
+tested images using `GITHUB_TOKEN` with `packages: write`. The architecture
+images use staging tags derived from their image configuration digests. The
+version tag, such as `ghcr.io/nico97118/resprint:1.3.0`, is published as an
+index referencing the tested image manifests. The run summary records the
+index digest. A retry leaves an identical version index in place and fails
+if the existing version index references different content.
 
 After the first successful upload, set the **resprint** container package
 visibility to **Public** in GitHub Packages. Verify an anonymous
