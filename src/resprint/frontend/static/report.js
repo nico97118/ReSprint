@@ -10,6 +10,9 @@ function activateTab(activeTab) {
   const panelId = activeTab.getAttribute("aria-controls");
   tabPanels.forEach((panel) => {
     panel.hidden = panel.id !== panelId;
+    if (!panel.hidden) {
+      panel.dispatchEvent(new Event("report:panel-activated"));
+    }
   });
 }
 
