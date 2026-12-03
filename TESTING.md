@@ -129,10 +129,16 @@ builds one candidate wheel and sdist and verifies their SHA-256 digests on each
 runner before installation. It runs outside the checkout with an isolated home
 and PATH, using fictitious data from the installed fixture servers. It checks
 metadata, resources and demo on all runners. The full uv tool journey runs on
-Linux x86-64 and macOS ARM64 with Python 3.13. Linux also runs artifact smoke
-tests on Python 3.11, 3.12 and 3.14. The advisory macOS Intel and Windows x64 jobs
-use Python 3.13. On Windows, the smoke test terminates the process tree during
-cleanup. POSIX jobs also assert the application exit code on SIGTERM.
+Linux x86-64 and macOS ARM64 with Python 3.13. Release staging uses the Linux
+matrix, which also runs artifact smoke tests on Python 3.11, 3.12 and 3.14.
+
+For a separate native rehearsal, run **CI** manually on the candidate branch
+or tag and enable **Qualify Python distributions on macOS and Windows**.
+The distribution job builds a candidate from the selected ref and runs on
+macOS ARM64, macOS Intel and Windows x64 using Python 3.13. Its result is
+independent of release staging. On Windows, the smoke test terminates the
+process tree during cleanup. POSIX jobs also assert the application exit code
+on SIGTERM.
 
 To reproduce the full journey locally, use uv and a Python environment with
 pip installed. Keep port 5000 available for the post-upgrade bare command.
@@ -196,7 +202,7 @@ suite and distribution qualification.
 | Python | Ubuntu, Python 3.11/3.13/3.14, Node.js 22 | Full suite and JUnit reports on all versions, plus the coverage gate and XML/HTML coverage reports on Python 3.14. |
 | Browser | Ubuntu, default Python, Node.js 22, Chromium/Firefox | Playwright scenarios; HTML report and failure traces/screenshots. |
 | Docker | Ubuntu and Docker | Image build and smoke script against local fixtures. |
-| Distribution qualification | Linux x86-64, macOS ARM64; advisory jobs on macOS Intel and Windows x64 | Shared by release staging and manual CI dispatch. |
+| Distribution qualification | Linux x86-64 by default; macOS ARM64, macOS Intel and Windows x64 on request | Release staging uses Linux. Manual CI dispatch can select the native matrix. |
 
 Python, browser and Docker jobs have ten-minute timeouts. Python and browser
 artifacts are retained for 14 days, including on failure when produced. Newer
