@@ -18,7 +18,7 @@ from resprint.models import (
 )
 
 
-def test_render_markdown_contains_requested_issue_columns() -> None:
+def test_render_markdown_summarizes_issues_without_activity() -> None:
     issue = Issue(
         id="10001",
         key="ABC-1",
@@ -95,27 +95,19 @@ def test_render_markdown_contains_requested_issue_columns() -> None:
     assert "## Tickets non terminés avec du temps consommé" in report
     assert "## Tickets non commencés" in report
     assert "## Hors sprint" in report
-    assert "Clé du ticket | Titre | Type | Parent | Priorité | FixVersion" in report
-    assert "Temps consommé par utilisateur" in report
-    assert "Temps total consommé" in report
-    assert "Temps original dépassé" in report
-    assert "[ABC-1](https://jira.example.test/browse/ABC-1)" in report
-    assert "Finaliser le paiement" in report
-    assert "Story" in report
-    assert "ABC-10 - Tunnel commande" in report
-    assert "High" in report
-    assert "2026.05" in report
-    assert "1j 1h" in report
-    assert "2h" in report
-    assert "1h 30m" in report
-    assert "2h 30m" in report
-    assert "Non" in report
-    assert "Bob: 1h 30m" in report
-    assert "2026-05-10 09:30 - Bob: Blocage recette identifie" in report
-    assert "Activité durant le sprint" in report
-    assert "2026-05-11 10:15 - Alice: status: To Do -> In Progress" in report
-    assert "[ABC-3](https://jira.example.test/browse/ABC-3)" in report
+    assert (
+        "| Clé du ticket | Titre | Statut | Priorité | Temps original estimé | "
+        "Consommé durant le sprint |"
+    ) in report
+    assert (
+        "| [ABC-1](https://jira.example.test/browse/ABC-1) | Finaliser le paiement | "
+        "In Progress | High | 1j 1h | 1h 30m |"
+    ) in report
     assert "Support hors sprint" in report
+    assert "Blocage recette identifie" not in report
+    assert "Activité durant le sprint" not in report
+    assert "Bob: 1h 30m" not in report
+    assert "ABC-10 - Tunnel commande" not in report
 
 
 def test_priority_cell_uses_business_sort_order() -> None:

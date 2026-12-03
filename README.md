@@ -87,7 +87,8 @@ should contribute to the report. `jira.project_key` is needed to list boards. Us
 `--config PATH` to select a profile or `--port 5001` to use a different local port.
 
 The report provides charts, expandable issue details, search and filters. The
-**Export** button downloads the displayed data as JSON or Markdown.
+**Export** button downloads detailed data as JSON or a Markdown summary of
+tickets and linked reviews.
 
 Run `resprint --help` for all options.
 

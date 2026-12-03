@@ -31,10 +31,13 @@ def review_markdown(snapshot: dict, jira_base_url: str) -> list[str]:
         ]
     )
     for row in snapshot["items"]:
+        state = row["state"]
+        if state == "open" and row.get("ready_to_close") is True:
+            state = "ready_to_close"
         values = [
             f"[{row['label']}]({row['url']})",
             row["title"] or "—",
-            t("reviews." + row["state"])
+            t("reviews." + state)
             + (f" ({row['status_name']})" if row["status_name"] else ""),
             row["repository"] or "—",
             str(row["age_days"]) if row["age_days"] is not None else "—",

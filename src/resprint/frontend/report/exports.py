@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 from urllib.parse import quote
 
@@ -48,7 +49,8 @@ def report_export_markdown(
     jira_base_url: str,
     code_reviews: dict | None = None,
 ) -> str:
-    return _script_text(render_markdown(review, sprint, jira_base_url, code_reviews))
+    markdown = render_markdown(review, sprint, jira_base_url, code_reviews)
+    return _script_text(json.dumps(markdown, ensure_ascii=False))
 
 
 def jira_jql_url(jira_base_url: str, jql: str | None) -> str | None:
