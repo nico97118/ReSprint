@@ -63,7 +63,7 @@ test('period form preserves dates, JQL and report name through team selection', 
   expect(params.getAll('tempo_worker')).toEqual(['alice', 'bob', 'carol']);
 });
 
-test('tabs select exactly one panel and charts initialize', async ({ page }) => {
+test('tabs select exactly one panel', async ({ page }) => {
   await page.goto(reportURL);
   for (const tab of await page.getByRole('tab').all()) {
     await tab.click();
@@ -71,9 +71,33 @@ test('tabs select exactly one panel and charts initialize', async ({ page }) => 
     await expect(page.locator('[data-report-panel]:visible')).toHaveCount(1);
     await expect(page.locator(`#${await tab.getAttribute('aria-controls')}`)).toBeVisible();
   }
-  await expect.poll(() => page.locator('canvas[data-chart-config]').evaluateAll(
-    (canvases) => canvases.length > 0 && canvases.every((canvas) => !!window.Chart.getChart(canvas)),
+});
+
+test('KPI charts initialize when shown and keep their instances on reopening', async ({ page }) => {
+  await page.goto(reportURL);
+  const charts = page.locator('canvas[data-chart-config]');
+  const visible = charts.filter({ visible: true });
+  const hidden = charts.filter({ visible: false });
+  await expect.poll(() => visible.evaluateAll(
+    (canvases) => canvases.length > 0 && canvases.every((canvas) => window.Chart.getChart(canvas)?.width > 0),
   )).toBe(true);
+  expect(await hidden.evaluateAll(
+    (canvases) => canvases.length > 0 && canvases.every((canvas) => !window.Chart.getChart(canvas)),
+  )).toBe(true);
+
+  const disclosure = page.locator('details.kpi-group').filter({ hasText: 'Estimations' });
+  const summary = disclosure.locator('summary');
+  const chart = disclosure.locator('canvas[data-chart-config]').first();
+  await summary.click();
+  const chartId = () => chart.evaluate((canvas) => window.Chart.getChart(canvas)?.id ?? null);
+  await expect.poll(() => chart.evaluate((canvas) => window.Chart.getChart(canvas)?.width ?? 0)).toBeGreaterThan(0);
+  const initialId = await chartId();
+
+  await summary.click();
+  await expect(chart).toBeHidden();
+  await summary.click();
+  await expect(chart).toBeVisible();
+  expect(await chartId()).toBe(initialId);
 });
 
 test('ticket tabs support keyboard navigation and preserve each panel state', async ({ page }) => {

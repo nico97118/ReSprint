@@ -179,7 +179,7 @@ function initializeTable(section) {
 
 document.querySelectorAll("[data-enhanced-table]").forEach((section) => {
   if (section.hasAttribute("data-report-panel")) {
-    section.addEventListener("report:panel-activated", () => initializeTable(section), { once: true });
+    section.addEventListener("report:shown", () => initializeTable(section), { once: true });
   } else {
     initializeTable(section);
   }
