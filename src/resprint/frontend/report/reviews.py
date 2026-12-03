@@ -58,9 +58,21 @@ def render_reviews(snapshot: dict | None, jira_base_url: str) -> str:
                 ),
             )
         )
+    counts = snapshot["counts"]
+    ready_to_close = sum(
+        row["state"] == "open" and row.get("ready_to_close") is True
+        for row in snapshot["items"]
+    )
+    summary_counts = (
+        ("ready_to_close", ready_to_close),
+        ("open", counts.get("open", 0) - ready_to_close),
+        ("closed", counts.get("closed", 0)),
+        ("abandoned", counts.get("abandoned", 0)),
+        ("unknown", counts.get("unknown", 0)),
+    )
     summary = " · ".join(
         f"{t('reviews.' + state)} {count}"
-        for state, count in snapshot["counts"].items()
+        for state, count in summary_counts
         if count > 0
     )
     notice = (
