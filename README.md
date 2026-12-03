@@ -98,7 +98,7 @@ The main issue sections are:
 
 - **Completed:** issues in the configured done status categories.
 - **Unfinished with time:** other issues with period time at or above the
-  threshold set by `report.min_seconds` (one second by default).
+  threshold set by `resprint.min_seconds` (one second by default).
 - **Not started:** issues in Jira's `new` status category below that threshold.
 - **Out of sprint:** issues with time logged by the selected participants during
   the period, outside the sprint or JQL scope.
