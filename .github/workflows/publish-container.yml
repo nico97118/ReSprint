@@ -71,14 +71,19 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          ref: ${{ needs.release.outputs.commit }}
+          ref: ${{ github.sha }}
+          fetch-depth: 0
           persist-credentials: false
-      - name: Build and verify the release image
+      - name: Build from the release source and run the workflow smoke test
         run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          # Keep the smoke test at the workflow revision and the release source separate.
+          source_dir=$(mktemp -d)
+          git archive "$COMMIT" | tar -xf - -C "$source_dir"
           docker buildx build --load --provenance=false --platform "linux/$ARCH" --tag "resprint:$ARCH" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$COMMIT" \
-            --label "org.opencontainers.image.version=$VERSION" .
+            --label "org.opencontainers.image.version=$VERSION" "$source_dir"
           docker run --rm "resprint:$ARCH" python -c \
             'from importlib.metadata import version; import sys; assert version("resprint") == sys.argv[1]' "$VERSION"
           bash scripts/docker-smoke.sh "resprint:$ARCH"
