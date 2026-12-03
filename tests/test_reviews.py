@@ -402,7 +402,7 @@ def test_ready_to_close_badge_in_recap_and_ticket_details():
         )
         snapshot = dict(items=[row], counts={"open": 1}, warning=None)
         html = render_reviews(snapshot, "https://jira.test")
-        assert "À clôturer" in html
+        assert 'class="reviews-group-subtitle">À clôturer 1</span>' in html
         assert "badge-review-ready" in html
         assert ">Action<" not in html
         assert "2 validations" not in html
@@ -417,6 +417,40 @@ def test_ready_to_close_badge_in_recap_and_ticket_details():
         assert "À clôturer" not in render_issue_reviews(snapshot, "A-1")
     finally:
         configure_language(previous)
+
+
+def test_review_recap_counts_open_and_ready_to_close_separately():
+    from resprint.frontend.i18n import configure_language
+    from resprint.frontend.report.reviews import render_reviews
+
+    configure_language("fr")
+    states = (("open", True), ("open", False), ("closed", False), ("abandoned", False))
+    items = [
+        dict(
+            id=index,
+            label=f"D{index}",
+            url=f"https://phorge.test/D{index}",
+            state=state,
+            title="Review",
+            status_name=None,
+            repository=None,
+            age_days=None,
+            issue_keys=[],
+            ready_to_close=ready,
+        )
+        for index, (state, ready) in enumerate(states, start=1)
+    ]
+    snapshot = dict(
+        items=items, counts=dict(open=2, closed=1, abandoned=1, unknown=0), warning=None
+    )
+
+    html = render_reviews(snapshot, "https://jira.test")
+
+    assert (
+        '<span class="reviews-group-subtitle">À clôturer 1 · Ouverte 1 · '
+        "Fermée 1 · Abandonnée 1</span>"
+    ) in html
+    assert snapshot["counts"]["open"] == 2
 
 
 def test_review_details_distinguish_decisions_and_escape_names():
