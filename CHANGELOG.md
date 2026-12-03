@@ -6,6 +6,37 @@
   for release candidates.
 - Stage Release Please releases after either a squash merge or a rebase merge.
 
+## [1.4.0](https://github.com/nico97118/ReSprint/compare/v1.3.0...v1.4.0) (2026-12-03)
+
+
+### Features
+
+* **cli:** remove direct report generation ([f7dc0ae](https://github.com/nico97118/ReSprint/commit/f7dc0aeeebf16ed23b522450a2a757f2f53cfeec))
+* **distribution:** publish stable containers to GHCR ([0a2b285](https://github.com/nico97118/ReSprint/commit/0a2b28560ad507e3f305dca34c55736a8a1fdf16))
+* **report:** show consumed time by Jira priority ([361740c](https://github.com/nico97118/ReSprint/commit/361740c1a1fb54f5e1d1cf41b6bfe13af34a1af4))
+
+
+### Bug Fixes
+
+* **distribution:** isolate release sources from the workflow checkout ([b5916dd](https://github.com/nico97118/ReSprint/commit/b5916ddf96fd9a6218a9e7d6eb2930de334141ed))
+* **distribution:** preserve published GHCR version indexes ([6800bb9](https://github.com/nico97118/ReSprint/commit/6800bb9a15fb44c15140f5dfc0fbcd830b8e83ef))
+* **export:** summarize sprint reports in Markdown ([f97ebc2](https://github.com/nico97118/ReSprint/commit/f97ebc2c58f90628113f10b0386c0a3f964792c7))
+* **release:** stage release candidates after squash or rebase merges ([bdfd998](https://github.com/nico97118/ReSprint/commit/bdfd9984025ccd44e75b15df24887a80510f43dd))
+* **report:** separate ready-to-close reviews in the recap ([22e49bc](https://github.com/nico97118/ReSprint/commit/22e49bc5a0c61983ab98d99c0df8c7df35b03b94))
+
+
+### Performance Improvements
+
+* **report:** initialize KPI charts when shown ([eee6071](https://github.com/nico97118/ReSprint/commit/eee6071aeeeab3ceb760ccc96fa400c5e49b5e20))
+* **report:** initialize ticket tables on first activation ([ad8cbad](https://github.com/nico97118/ReSprint/commit/ad8cbad1f711a5b072ed604f241dc691b953d026))
+
+
+### Documentation
+
+* correct the report threshold configuration key ([8074b37](https://github.com/nico97118/ReSprint/commit/8074b37c3e2ec8c0b24a269a6a9d3317a0852e15))
+* document installation from PyPI ([2a7ed5c](https://github.com/nico97118/ReSprint/commit/2a7ed5c2b7860ca372c9e1e4772ec0b8d89577a9))
+* document Linux server installation without Docker ([f84f84f](https://github.com/nico97118/ReSprint/commit/f84f84f84649d6500dd7bf3c8ca47ccacc2cd086))
+
 ## [1.3.0](https://github.com/nico97118/ReSprint/compare/v1.3.0-beta.1...v1.3.0) (2026-12-02)
 
 
