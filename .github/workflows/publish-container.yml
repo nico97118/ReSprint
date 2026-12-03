@@ -115,22 +115,45 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          image="ghcr.io/$(tr '[:upper:]' '[:lower:]' <<< "$GITHUB_REPOSITORY")"
           docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
-          trap 'docker logout ghcr.io' EXIT
+          scratch=$(mktemp -d)
+          trap 'docker logout ghcr.io; rm -rf "$scratch"' EXIT
           refs=()
           for arch in amd64 arm64; do
             docker load --input "resprint-$arch.tar"
             [[ "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "resprint:$arch")" == "linux/$arch" ]]
-            tag="$image:$VERSION-$arch"
+            config=$(docker image inspect --format '{{.Id}}' "resprint:$arch")
+            [[ "$config" =~ ^sha256:[0-9a-f]{64}$ ]]
+            tag="$image:build-$arch-${config#sha256:}"
             docker tag "resprint:$arch" "$tag"
-            push_output=$(docker push "$tag")
+            push_output=$(docker push --platform "linux/$arch" "$tag")
             printf '%s\n' "$push_output"
             digest=$(awk '$2 == "digest:" { print $3 }' <<< "$push_output")
             [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
             refs+=("$image@$digest")
           done
-          docker buildx imagetools create --tag "$image:$VERSION" "${refs[@]}"
-          docker buildx imagetools inspect --raw "$image:$VERSION" |
-            jq -e '[.manifests[].platform | .os + "/" + .architecture] | sort == ["linux/amd64", "linux/arm64"]'
-          printf 'Published `%s:%s` for Linux amd64 and arm64.\n' "$image" "$VERSION" >> "$GITHUB_STEP_SUMMARY"
+          version_ref="$image:$VERSION"
+          expected=$(docker buildx imagetools create --dry-run "${refs[@]}" | jq -ceS '
+            select([.manifests[].platform | .os + "/" + .architecture] |
+              sort == ["linux/amd64", "linux/arm64"])
+          ')
+          if docker buildx imagetools inspect --raw "$version_ref" >"$scratch/index.json" 2>"$scratch/inspect.err"; then
+            result="Already published"
+          elif grep -Fxq "ERROR: $version_ref: not found" "$scratch/inspect.err" ||
+               grep -Fxq "ERROR: $version_ref: manifest unknown" "$scratch/inspect.err"; then
+            docker buildx imagetools create --tag "$version_ref" "${refs[@]}"
+            docker buildx imagetools inspect --raw "$version_ref" >"$scratch/index.json"
+            result="Published"
+          else
+            cat "$scratch/inspect.err" >&2
+            exit 1
+          fi
+          if [[ "$(jq -ceS . "$scratch/index.json")" != "$expected" ]]; then
+            echo "Registry index for $version_ref differs from the tested images." >&2
+            exit 1
+          fi
+          index_checksum=$(sha256sum < "$scratch/index.json")
+          digest="sha256:${index_checksum%% *}"
+          printf '%s `%s` as `%s@%s` for Linux amd64 and arm64.\n' \
+            "$result" "$version_ref" "$image" "$digest" >> "$GITHUB_STEP_SUMMARY"
