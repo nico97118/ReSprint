@@ -6,6 +6,13 @@
   for release candidates.
 - Stage Release Please releases after either a squash merge or a rebase merge.
 
+## [1.4.1](https://github.com/nico97118/ReSprint/compare/v1.4.0...v1.4.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **reviews:** count only individual approvals toward ready-to-close ([1225a25](https://github.com/nico97118/ReSprint/commit/1225a258e7bb7087cc6a388b1c82d794efc70e65))
+
 ## [1.4.0](https://github.com/nico97118/ReSprint/compare/v1.3.0...v1.4.0) (2026-12-03)
 
 
