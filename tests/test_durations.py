@@ -71,6 +71,11 @@ def test_compact_duration_matches_dynamic_totals(seconds, expected):
 
 def test_settings_accepts_fractional_day_and_defaults(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    # Never fall back to a real user profile or an inherited config path.
+    monkeypatch.setattr(
+        "resprint.config.user_config_path", lambda *a, **k: tmp_path / "profile"
+    )
+    monkeypatch.delenv("RESPRINT_CONFIG", raising=False)
     monkeypatch.setenv("JIRA_API_TOKEN", "test")
     path = tmp_path / "settings.toml"
     base = '[jira]\nbase_url = "https://jira.test"\n'
