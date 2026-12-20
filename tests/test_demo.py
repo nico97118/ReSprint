@@ -87,12 +87,17 @@ def test_demo_covers_complete_sprint_flow_and_review_scenarios(services):
     assert len(heavy["comments"]) == 3  # Two comment pages.
     assert heavy["changes"][0]["field"] == "status"
     reviews = {item["id"]: item for item in data["code_reviews"]["items"]}
-    assert set(reviews) == {101, 102, 103, 104, 105, 106, 108, 109}
+    assert set(reviews) == {101, 102, 103, 104, 105, 106, 107, 108, 109}
     assert reviews[101]["issue_keys"] == ["ABC-1", "ABC-10"]
     assert reviews[102]["ready_to_close"] is True
     assert reviews[103]["pending_required_approval_count"] == 1
     assert reviews[103]["ready_to_close"] is False
     assert reviews[105]["state"] == "abandoned"
+    # A group ship-it beside one individual ship-it stays below the threshold.
+    assert reviews[107]["issue_keys"] == ["ABC-13"]
+    assert reviews[107]["validation_count"] == 2
+    assert reviews[107]["individual_validation_count"] == 1
+    assert reviews[107]["ready_to_close"] is False
     assert reviews[108]["issue_keys"] == [
         "ABC-8"
     ]  # Not in a displayed ticket category.

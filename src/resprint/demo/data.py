@@ -51,6 +51,7 @@ ISSUE_SPECS = (
     (10, "Review partagée avec le paiement", "done", (101,), 3, "Sub-task"),
     (11, "Support hors sprint", "indeterminate", (110,), 3.5, "Task"),
     (12, "Migration historique paginée", "done", (), 30, "Task"),
+    (13, "Review avec validation de groupe", "indeterminate", (107,), 3, "Task"),
 )
 ISSUES = {}
 WORKLOGS = {}
@@ -163,6 +164,12 @@ for rid, code, title, reviewers in (
     ),
     (105, "4", "Prototype abandonné", []),
     (106, "3", "Refonte intégrée", [decision("alice"), decision("carol")]),
+    (
+        107,
+        "2",
+        "Amélioration avec validation de groupe",
+        [decision("team"), decision("carol")],
+    ),
     (
         108,
         "2",

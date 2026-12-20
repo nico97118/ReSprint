@@ -173,7 +173,7 @@ parser = ExportParser()
 parser.feed(report)
 data = json.loads(parser.data)
 assert len(data['completed']) == 4
-assert len(data['code_reviews']['items']) == 8
+assert len(data['code_reviews']['items']) == 9
 assert data['code_reviews']['counts']['unknown'] == 1
 heavy = next(item for item in data['completed'] if item['key'] == 'ABC-12')
 assert heavy['total_seconds'] == 111600
@@ -182,6 +182,8 @@ assert [item['key'] for item in data['out_of_sprint']] == ['ABC-11']
 reviews = {item['id']: item for item in data['code_reviews']['items']}
 assert reviews[102]['ready_to_close'] is True
 assert reviews[103]['pending_required_approval_count'] == 1
+assert reviews[107]['individual_validation_count'] == 1
+assert reviews[107]['ready_to_close'] is False
 assert reviews[108]['issue_keys'] == ['ABC-8']
 assert reviews[109]['state'] == 'unknown'
 assert 110 not in reviews
