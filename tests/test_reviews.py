@@ -124,6 +124,11 @@ def test_configuration_activation_and_missing_token(tmp_path, monkeypatch, caplo
     from resprint.config import Settings
 
     monkeypatch.chdir(tmp_path)
+    # Never fall back to a real user profile or an inherited config path.
+    monkeypatch.setattr(
+        "resprint.config.user_config_path", lambda *a, **k: tmp_path / "profile"
+    )
+    monkeypatch.delenv("RESPRINT_CONFIG", raising=False)
     monkeypatch.setenv("JIRA_API_TOKEN", "test")
     monkeypatch.delenv("PHORGE_API_TOKEN", raising=False)
     (tmp_path / "settings.toml").write_text("""
