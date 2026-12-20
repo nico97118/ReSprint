@@ -208,12 +208,12 @@ def test_report_only_calls_phorge_query_and_search_endpoints(monkeypatch):
                                 "reviewers": {
                                     "reviewers": [
                                         {
-                                            "reviewerPHID": "A",
+                                            "reviewerPHID": "PHID-USER-A",
                                             "status": "accepted",
                                             "isBlocking": False,
                                         },
                                         {
-                                            "reviewerPHID": "B",
+                                            "reviewerPHID": "PHID-USER-B",
                                             "status": "accepted",
                                             "isBlocking": False,
                                         },
@@ -225,7 +225,12 @@ def test_report_only_calls_phorge_query_and_search_endpoints(monkeypatch):
                 }
             }
         elif url == "https://phorge.test/api/phid.query":
-            payload = {"result": {"A": {"fullName": "Alice"}, "B": {"name": "Bob"}}}
+            payload = {
+                "result": {
+                    "PHID-USER-A": {"fullName": "Alice"},
+                    "PHID-USER-B": {"name": "Bob"},
+                }
+            }
         elif url == "https://phorge.test/api/diffusion.repository.search":
             payload = {
                 "result": {
@@ -255,7 +260,11 @@ def test_report_only_calls_phorge_query_and_search_endpoints(monkeypatch):
         "constraints[ids][0]": 12,
         "attachments[reviewers]": 1,
     }
-    assert calls[2][2] == {"api.token": "test", "phids[0]": "A", "phids[1]": "B"}
+    assert calls[2][2] == {
+        "api.token": "test",
+        "phids[0]": "PHID-USER-A",
+        "phids[1]": "PHID-USER-B",
+    }
     assert calls[3][2] == {
         "api.token": "test",
         "constraints[phids][0]": "PHID-REPO-test",
@@ -264,6 +273,7 @@ def test_report_only_calls_phorge_query_and_search_endpoints(monkeypatch):
 
     assert result["items"][0]["reviewers"][0]["name"] == "Alice"
     assert result["items"][0]["validation_count"] == 2
+    assert result["items"][0]["individual_validation_count"] == 2
     assert result["items"][0]["pending_required_approval_count"] == 0
     assert result["items"][0]["ready_to_close"] is True
 
@@ -292,9 +302,9 @@ def test_two_approvals_require_change_requests_to_be_resolved(monkeypatch, decis
                                             isBlocking=False,
                                         )
                                         for phid, status in (
-                                            ("A", "accepted"),
-                                            ("B", "accepted"),
-                                            ("C", decision),
+                                            ("PHID-USER-A", "accepted"),
+                                            ("PHID-USER-B", "accepted"),
+                                            ("PHID-USER-C", decision),
                                         )
                                     ]
                                 }
@@ -311,6 +321,7 @@ def test_two_approvals_require_change_requests_to_be_resolved(monkeypatch, decis
     row = snapshot["items"][0]
     ready = decision == "accepted"
     assert row["validation_count"] == (3 if ready else 2)
+    assert row["individual_validation_count"] == (3 if ready else 2)
     assert row["pending_required_approval_count"] == 0
     assert row["ready_to_close"] is ready
     assert issue_review_inconsistency([row], False) == (

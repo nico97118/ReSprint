@@ -16,17 +16,30 @@ def attachment(*refs):
 @pytest.mark.parametrize(
     ("refs", "expected"),
     [
-        (attachment(), (0, 0)),
-        (attachment(reviewer("A"), reviewer("B")), (2, 0)),
-        (attachment(reviewer("A"), reviewer("A")), (1, 0)),
-        (attachment(reviewer("A", "blocking", True)), (0, 1)),
-        (attachment(reviewer("A", "added", True)), (0, 1)),
-        (attachment(reviewer("A", "accepted-older")), (0, 0)),
-        (attachment(reviewer("A", "accepted-older", True)), (0, 1)),
-        (attachment(reviewer("A"), reviewer("A", "rejected")), None),
+        (attachment(), (0, 0, 0)),
+        (
+            attachment(reviewer("PHID-USER-A"), reviewer("PHID-USER-B")),
+            (2, 2, 0),
+        ),
+        (attachment(reviewer("PHID-USER-A"), reviewer("PHID-USER-A")), (1, 1, 0)),
+        (attachment(reviewer("PHID-PROJ-G", "blocking", True)), (0, 0, 1)),
+        (attachment(reviewer("PHID-USER-A", "added", True)), (0, 0, 1)),
+        (attachment(reviewer("PHID-USER-A", "accepted-older")), (0, 0, 0)),
+        (attachment(reviewer("PHID-USER-A", "accepted-older", True)), (0, 0, 1)),
+        (
+            attachment(reviewer("PHID-USER-A"), reviewer("PHID-USER-A", "rejected")),
+            None,
+        ),
         ({}, None),
-        (attachment({"reviewerPHID": "A", "status": "accepted"}), None),
-        (attachment(reviewer("A", "new-status")), None),
+        (attachment({"reviewerPHID": "PHID-USER-A", "status": "accepted"}), None),
+        (attachment(reviewer("PHID-USER-A", "new-status")), None),
+        # Group approvals count as total validations, never as individual ones.
+        (
+            attachment(reviewer("PHID-PROJ-G"), reviewer("PHID-USER-A")),
+            (2, 1, 0),
+        ),
+        (attachment(reviewer("PHID-PROJ-G"), reviewer("PHID-PACK-P")), (2, 0, 0)),
+        (attachment(reviewer("PHID-CUSTOM-X"), reviewer("PHID-USER-A")), (2, 1, 0)),
     ],
 )
 def test_reviewer_counts_require_complete_distinct_decisions(refs, expected):
@@ -34,7 +47,7 @@ def test_reviewer_counts_require_complete_distinct_decisions(refs, expected):
 
 
 @pytest.mark.parametrize(
-    ("code", "validations", "pending", "expected"),
+    ("code", "individuals", "pending", "expected"),
     [
         ("2", 2, 0, True),
         ("2", 1, 0, False),
@@ -45,14 +58,65 @@ def test_reviewer_counts_require_complete_distinct_decisions(refs, expected):
         ("99", 2, 0, None),
     ],
 )
-def test_ready_to_close(code, validations, pending, expected):
+def test_ready_to_close(code, individuals, pending, expected):
     status = ReviewStatus(
         1,
         status_code=code,
-        validation_count=validations,
+        individual_validation_count=individuals,
         pending_required_approval_count=pending,
     )
     assert status.ready_to_close is expected
+
+
+def test_group_approval_beside_one_individual_approval_is_not_ready(monkeypatch):
+    """A group ship-it plus a single individual ship-it stays below the threshold.
+
+    This is the D28165 shape: the group approval is cast by the owner who
+    also approves individually, so only one person validated the revision.
+    """
+    client = PhorgeClient("https://phorge.test", "test")
+
+    def post(path, params):
+        if path == "/api/differential.query":
+            return {"result": [{"id": "1", "status": "2"}]}
+        if path == "/api/differential.revision.search":
+            return {
+                "result": {
+                    "data": [
+                        {
+                            "id": 1,
+                            "attachments": attachment(
+                                reviewer("PHID-PROJ-G"), reviewer("PHID-USER-A")
+                            ),
+                        }
+                    ]
+                }
+            }
+        assert path == "/api/phid.query"
+        return {"result": {}}
+
+    monkeypatch.setattr(client, "_post", post)
+    status = client.query_revisions((1,))[1]
+    assert status.validation_count == 2
+    assert status.individual_validation_count == 1
+    assert status.ready_to_close is False
+
+
+def test_two_individual_validations_do_not_outweigh_a_blocking_group():
+    """Mandatory group approvals pending prevent closure despite validations."""
+    status = ReviewStatus(
+        1,
+        status_code="2",
+        validation_count=3,
+        individual_validation_count=2,
+        pending_required_approval_count=1,
+        reviewers=(
+            ReviewDecision("PHID-USER-A", "accepted", False),
+            ReviewDecision("PHID-USER-B", "accepted", False),
+            ReviewDecision("PHID-PROJ-G", "blocking", True),
+        ),
+    )
+    assert status.ready_to_close is False
 
 
 @pytest.mark.parametrize("maximum", [0, 1])
@@ -66,6 +130,7 @@ def test_current_change_requests_prevent_closure(maximum, blocking, decision, ex
         1,
         status_code="2",
         validation_count=2,
+        individual_validation_count=2,
         pending_required_approval_count=0,
         max_pending_required_approvals=maximum,
         reviewers=(ReviewDecision("C", decision, blocking),),
@@ -89,7 +154,12 @@ def test_enrichment_paginates_and_retains_base_data_on_failure(monkeypatch):
         return {
             "result": {
                 "data": [
-                    {"id": 1, "attachments": attachment(reviewer("A"), reviewer("B"))}
+                    {
+                        "id": 1,
+                        "attachments": attachment(
+                            reviewer("PHID-USER-A"), reviewer("PHID-USER-B")
+                        ),
+                    }
                 ],
                 "cursor": {"after": "next"},
             }
@@ -127,6 +197,7 @@ def test_name_lookup_keeps_decisions_on_transport_failure(monkeypatch):
             1,
             status_code="2",
             validation_count=2,
+            individual_validation_count=2,
             pending_required_approval_count=0,
             reviewers=(
                 ReviewDecision("A", "accepted", False),
@@ -199,6 +270,7 @@ def test_report_applies_configured_closure_thresholds(
                 1,
                 status_code="2",
                 validation_count=1,
+                individual_validation_count=1,
                 pending_required_approval_count=1,
             )
         },
