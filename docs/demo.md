@@ -31,7 +31,10 @@ The dataset includes completed, in-progress and not-started tickets, an
 out-of-sprint ticket, shared reviews, abandoned and unknown reviews, two
 ready-to-close reviews, mandatory approvals pending and requested changes.
 **ABC-8** has no period worklog and is absent from displayed ticket categories,
-but its review **D108** is still analysed. **ABC-12** has 121 worklogs and three
+but its review **D108** is still analysed. **ABC-13** carries review **D107**:
+a group approval beside a single individual ship-it stays below the
+ready-to-close threshold because only individual ship-its count.
+**ABC-12** has 121 worklogs and three
 comments to exercise pagination. Review and Jira links open small local fixture
 pages; they never redirect to a real instance.
 

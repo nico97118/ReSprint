@@ -277,6 +277,14 @@ test('review search and detail expansion display reviewer decisions', async ({ p
   const rejectedDetail = page.locator(`#${await rejectedRow.getAttribute('data-detail-row-id')}`);
   await expect(rejectedDetail.locator('.review-decision-changes_requested')).toBeVisible();
   await expect(rejectedDetail).toContainText('Bob Leroy');
+  await reviews.getByRole('searchbox').fill('D107');
+  const groupRow = reviews.locator('[data-table-row]:visible');
+  await expect(groupRow).toContainText('D107');
+  await expect(groupRow).not.toContainText('À clôturer');
+  await groupRow.locator('[data-row-toggle-button]').click();
+  const groupDetail = page.locator(`#${await groupRow.getAttribute('data-detail-row-id')}`);
+  await expect(groupDetail).toContainText('Équipe architecture');
+  await expect(groupDetail).toContainText('Carol Nguyen');
   await reviews.getByRole('searchbox').clear();
-  await expect(reviews.locator('[data-table-row]:visible')).toHaveCount(8);
+  await expect(reviews.locator('[data-table-row]:visible')).toHaveCount(9);
 });
