@@ -89,6 +89,9 @@ def load_reviews(settings: Settings, issues: list[Issue]) -> dict | None:
                 state=state,
                 status_name=status.status_name if status else None,
                 validation_count=status.validation_count if status else None,
+                individual_validation_count=(
+                    status.individual_validation_count if status else None
+                ),
                 pending_required_approval_count=(
                     status.pending_required_approval_count if status else None
                 ),

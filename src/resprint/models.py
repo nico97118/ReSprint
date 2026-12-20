@@ -206,6 +206,7 @@ class ReviewStatus:
     status_code: str | None = None
     reviewers: tuple[ReviewDecision, ...] | None = None
     validation_count: int | None = None
+    individual_validation_count: int | None = None
     pending_required_approval_count: int | None = None
     min_validations: int = 2
     max_pending_required_approvals: int = 0
@@ -219,18 +220,21 @@ class ReviewStatus:
         None means that review state or reviewer data is unavailable.
         Closed and abandoned revisions are never candidates. Current change
         requests prevent closure regardless of the configured thresholds.
+        Only individual (user) reviewer approvals count toward
+        ``min_validations``; group approvals never do, but a group still
+        blocking while pending prevents closure like any mandatory reviewer.
         """
         if self.state in (REVIEW_STATE_CLOSED, REVIEW_STATE_ABANDONED):
             return False
         if (
             self.state != REVIEW_STATE_OPEN
-            or self.validation_count is None
+            or self.individual_validation_count is None
             or self.pending_required_approval_count is None
         ):
             return None
         return (
             not any(ref.status == "rejected" for ref in (self.reviewers or ()))
-            and self.validation_count >= self.min_validations
+            and self.individual_validation_count >= self.min_validations
             and self.pending_required_approval_count
             <= self.max_pending_required_approvals
         )

@@ -58,11 +58,17 @@ Each review in the JSON snapshot contains:
 - `validation_count`: number of distinct reviewer entries in `accepted` state.
   An `accepted-older` decision does not count. A project reviewer counts as
   one entry, regardless of its number of members.
+- `individual_validation_count`: number of distinct individual (user) reviewer
+  entries in `accepted` state. Project and package reviewer entries never
+  count, whatever their number of members or their owner.
 - `pending_required_approval_count`: number of blocking reviewer entries that
   have not accepted.
 - `ready_to_close`: the calculated “À clôturer” indicator, true only for an
   open review meeting the configured validation and pending mandatory approval
-  thresholds (defaults: at least two validations and zero pending approvals).
+  thresholds (defaults: at least two individual validations and zero pending
+  approvals). Group approvals never count toward the validation threshold, so
+  a group ship-it beside a single individual ship-it does not qualify. A
+  pending blocking group prevents closure just like a blocking individual.
   A current `rejected` decision always prevents readiness, even when the
   reviewer is not mandatory (`isBlocking = false`). Closed and abandoned
   reviews return false.
@@ -100,12 +106,15 @@ when reviewer data is unavailable, an empty list when there are no reviewers).
 ## Readiness thresholds
 
 Both values must be non-negative integers. A candidate must be open, have at
-least the configured number of validations, and at most the configured number
-of mandatory approvals pending. Missing reviewer data remains indeterminate,
-even with zero thresholds. Restart ReSprint and regenerate the report after
-changing configuration. The same calculated indicator drives badges and ticket
-consistency warnings. JSON includes the applied thresholds in
-`code_reviews.closure_criteria` to make the report's calculation explicit.
+least the configured number of individual validations, and at most the
+configured number of mandatory approvals pending. Only individual reviewer
+ship-its count toward the validation minimum; group approvals never do, but a
+group still blocking while pending prevents closure. Missing reviewer data
+remains indeterminate, even with zero thresholds. Restart ReSprint and
+regenerate the report after changing configuration. The same calculated
+indicator drives badges and ticket consistency warnings. JSON includes the
+applied thresholds in `code_reviews.closure_criteria` to make the report's
+calculation explicit.
 
 ## Author identity
 

@@ -124,7 +124,8 @@ class PhorgeClient:
                             statuses[review_id],
                             reviewers=_parse_reviewer_decisions(raw.get("attachments")),
                             validation_count=counts[0],
-                            pending_required_approval_count=counts[1],
+                            individual_validation_count=counts[1],
+                            pending_required_approval_count=counts[2],
                         )
                 cursor = result.get("cursor")
                 after = (
@@ -407,13 +408,30 @@ def _parse_reviewer_decisions(attachments: Any) -> tuple[ReviewDecision, ...] | 
     )
 
 
-def _parse_reviewer_counts(attachments: Any) -> tuple[int, int] | None:
-    """Count approvals and mandatory approvals pending from complete decisions."""
+def _is_individual_reviewer(phid: str) -> bool:
+    """Only a user PHID identifies an individual reviewer.
+
+    Project and package reviewer PHIDs (PHID-PROJ-, PHID-PACK-) act on
+    behalf of a group, and any other type is not provably individual.
+    """
+    return phid.casefold().startswith("phid-user-")
+
+
+def _parse_reviewer_counts(attachments: Any) -> tuple[int, int, int] | None:
+    """Count approvals, individual approvals and mandatory approvals pending.
+
+    Group approvals count as total validations but never as individual
+    validations: the closure threshold requires individual ship-its.
+    """
     refs = _parse_reviewer_decisions(attachments)
     if refs is None:
         return None
     return (
         sum(ref.status == "accepted" for ref in refs),
+        sum(
+            ref.status == "accepted" and _is_individual_reviewer(ref.phid)
+            for ref in refs
+        ),
         sum(
             (ref.is_blocking or ref.status == "blocking") and ref.status != "accepted"
             for ref in refs

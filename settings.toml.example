@@ -68,7 +68,9 @@ enabled = false
 # api_token = "your-phorge-api-token"
 # ca_bundle = "/etc/ssl/certs/company-ca.pem"
 
-# An open review is "Ready to close" when validations >= minimum and
-# pending mandatory approvals <= maximum. Both must be non-negative integers.
+# An open review is "Ready to close" when individual validations >= minimum
+# and pending mandatory approvals <= maximum. Only individual (user) reviewer
+# ship-its count as validations; group approvals never do but still block
+# while pending. Both values must be non-negative integers.
 ready_to_close_min_validations = 2
 ready_to_close_max_pending_required_approvals = 0
